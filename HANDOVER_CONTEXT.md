@@ -14,5 +14,8 @@
 - `dev`: Active working & auto-deploy branch
 
 ## Deployment Target
-- **GCP Region**: `asia-east1`
+- **GCP Project**: `hk-band-lab` (region `asia-east1`)
+- **Artifact Registry**: `hk-band-lab`
 - **Service**: Cloud Run (`--min-instances 0`, port `8080`)
+- **Deployer Service Account**: `gh-deployer@hk-band-lab.iam.gserviceaccount.com`
+- **CI/CD**: Keyless OIDC via `.github/workflows/deploy.yml`
