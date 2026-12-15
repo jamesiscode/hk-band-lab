@@ -1,4 +1,9 @@
-import type { InstrumentCategory, Locale, ScaleId } from '../types/band';
+import type {
+  InstrumentCategory,
+  InstrumentId,
+  Locale,
+  ScaleId,
+} from '../types/band';
 
 export interface StudioCopy {
   appTitle: string;
@@ -6,6 +11,12 @@ export interface StudioCopy {
   langToggle: string;
   play: string;
   stop: string;
+  settings: string;
+  band: string;
+  close: string;
+  resetSong: string;
+  tapToPlay: string;
+  instrumentMixer: string;
   tempo: string;
   bpmUnit: string;
   masterVolume: string;
@@ -30,27 +41,30 @@ export interface StudioCopy {
   soloBadge: string;
   upToOneMin: string;
   maxReached: string;
-  fullBandOverview: string;
   stageSubtitle: string;
-  stageTapHint: string;
   emptyStageHint: string;
-  liveEditHint: string;
-  activeSheet: string;
   notesCount: string;
   categories: Record<InstrumentCategory, string>;
+  shortNames: Record<InstrumentId, string>;
 }
 
 export const I18N: Record<Locale, StudioCopy> = {
   zh: {
-    appTitle: '香港小樂隊實驗室',
+    appTitle: '香港小樂隊',
     appSubtitle: '中西合璧校園樂隊與節奏工作室',
     langToggle: 'EN',
     play: '播放',
     stop: '停止',
+    settings: '設定',
+    band: '樂隊',
+    close: '關閉',
+    resetSong: '清空重設',
+    tapToPlay: '點擊圓點編曲',
+    instrumentMixer: '個別樂器混音',
     tempo: '速度',
     bpmUnit: 'BPM',
     masterVolume: '總音量',
-    trackVolume: '樂器音量',
+    trackVolume: '音量',
     timeSignature: '拍子',
     scale: '音階',
     scales: {
@@ -63,9 +77,9 @@ export const I18N: Record<Locale, StudioCopy> = {
     addBar: '+ 加小節',
     removeBar: '- 減小節',
     duplicateBar: '複製小節',
-    clearTrack: '清除樂譜',
+    clearTrack: '清除',
     bandMembers: '樂隊成員',
-    bandMembersHint: '點擊切換上台成員，或選擇下方樂譜編寫節奏與旋律',
+    bandMembersHint: '點擊切換上台演奏的小樂手',
     inBand: '在舞台上',
     joinBand: '加入樂隊',
     mute: '靜音',
@@ -74,29 +88,43 @@ export const I18N: Record<Locale, StudioCopy> = {
     soloBadge: '獨奏中',
     upToOneMin: '最長 1:00',
     maxReached: '已達 1:00 上限',
-    fullBandOverview: '全樂隊總覽',
     stageSubtitle: '維多利亞港校園舞台',
-    stageTapHint: '點擊舞台上的小樂手，即時試音並切換樂譜！',
-    emptyStageHint: '舞台暫時沒有成員，請在下方「樂隊成員」點選小樂手上台演出！',
-    liveEditHint: '播放時可直接點按方格、調校速度與音量，即時生效！',
-    activeSheet: '正在編輯樂譜',
-    notesCount: '音符格',
+    emptyStageHint: '舞台暫時沒有樂手，點擊「樂隊」邀請小樂手上台吧！',
+    notesCount: '音符',
     categories: {
       percussion: '敲擊樂器',
       classroom: '課堂樂器',
       chinese: '中樂樂器',
     },
+    shortNames: {
+      woodblock: '木魚',
+      triangle_tambourine: '三角鐵',
+      chinese_drum: '大鼓',
+      xylophone: '木琴',
+      recorder: '牧童笛',
+      piano_melodica: '口風琴',
+      guitar_bass: '結他',
+      guzheng: '古箏',
+      erhu: '二胡',
+      dizi: '笛子',
+    },
   },
   en: {
-    appTitle: 'HK Kids Band Lab',
+    appTitle: 'HK Band',
     appSubtitle: 'Bilingual Classroom & Chinese Fusion Rhythm Studio',
     langToggle: '繁體中文',
     play: 'Play',
     stop: 'Stop',
+    settings: 'Settings',
+    band: 'Band',
+    close: 'Close',
+    resetSong: 'Reset',
+    tapToPlay: 'Tap dots to make music',
+    instrumentMixer: 'Instrument Mixer',
     tempo: 'Tempo',
     bpmUnit: 'BPM',
     masterVolume: 'Master',
-    trackVolume: 'Volume',
+    trackVolume: 'Vol',
     timeSignature: 'Meter',
     scale: 'Scale',
     scales: {
@@ -109,9 +137,9 @@ export const I18N: Record<Locale, StudioCopy> = {
     addBar: '+ Add Bar',
     removeBar: '- Remove Bar',
     duplicateBar: 'Duplicate Bar',
-    clearTrack: 'Clear Track',
+    clearTrack: 'Clear',
     bandMembers: 'Band Members',
-    bandMembersHint: 'Toggle bandmates on stage or pick an instrument to edit its sheet',
+    bandMembersHint: 'Toggle which bandmates appear and play on stage',
     inBand: 'On Stage',
     joinBand: 'Add to Band',
     mute: 'Mute',
@@ -120,17 +148,25 @@ export const I18N: Record<Locale, StudioCopy> = {
     soloBadge: 'Solo',
     upToOneMin: 'Up to 1:00',
     maxReached: '1:00 Cap Reached',
-    fullBandOverview: 'Full-Band Overview',
     stageSubtitle: 'Victoria Harbour School Stage',
-    stageTapHint: 'Tap any bandmate on stage to hear a note & open their sheet!',
-    emptyStageHint: 'No bandmates on stage yet — add an instrument from Band Members below!',
-    liveEditHint: 'Edit notes, tempo, volume, or bars live while the band plays!',
-    activeSheet: 'Editing Sheet',
-    notesCount: 'cells',
+    emptyStageHint: 'Stage is quiet — tap Band to invite musicians on stage!',
+    notesCount: 'notes',
     categories: {
       percussion: 'Percussion',
       classroom: 'Classroom',
       chinese: 'Chinese',
+    },
+    shortNames: {
+      woodblock: 'Woodblock',
+      triangle_tambourine: 'Triangle',
+      chinese_drum: 'Drum',
+      xylophone: 'Xylophone',
+      recorder: 'Recorder',
+      piano_melodica: 'Melodica',
+      guitar_bass: 'Guitar',
+      guzheng: 'Guzheng',
+      erhu: 'Erhu',
+      dizi: 'Flute',
     },
   },
 };

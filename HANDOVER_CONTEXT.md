@@ -1,25 +1,41 @@
-# HANDOVER_CONTEXT.md — hk-band-lab (Wave 1A Architecture)
+# HANDOVER_CONTEXT.md — hk-band-lab (Wave 1B Rhythm-Style Architecture)
 
 ## Overview
-- **App**: `hk-band-lab` (Hong Kong Kids Band & Rhythm Studio / 香港小樂隊實驗室)
+- **App**: `hk-band-lab` (Hong Kong Kids Band & Rhythm Studio / 香港小樂隊)
 - **Audience & Curriculum**: Under-13 Hong Kong primary school music curriculum, bilingual (`繁體中文` / `English`), deterministic Music Buddy characters (zero generative AI).
-- **Starter Groove**: 4-bar, 112 BPM, 4/4 C-Pentatonic Victoria Harbour Fiesta (`woodblock`, `chinese_drum`, `xylophone`, `guzheng`, `guitar_bass` enabled; remaining 5 ready to toggle on stage).
+- **Design Language**: Airy, joyful simplicity inspired by Chrome Music Lab's Rhythm — big uncluttered pastel stage on top (~55%), active-instrument pills + flat circular-dot sequencer below (~45%), with advanced studio controls cleanly tucked inside slide-over Band and Settings drawers.
+- **Starter Groove**: 4-bar, 112 BPM, 4/4 C-Pentatonic Hong Kong trio groove (`chinese_drum`, `xylophone`, `guzheng` enabled; remaining 7 ready to toggle in via the Band drawer).
 
 ## Tech Stack
 - **Frontend**: React 19 + Vite 8 + TypeScript 7 + Tailwind CSS v4 (`@fontsource/nunito` & `@fontsource/noto-sans-tc` bundled locally)
 - **Backend**: Express 4 (`server.ts`)
 - **Audio & Assets**: Tone.js (`15.1.22`) local-only multi-track synthesis + inline custom SVG mascots & stage artwork (zero external CDNs)
 
-## Wave 1A Module Architecture
+## Module Architecture
 - `src/types/band.ts` — Domain types (`Locale`, `TimeSignatureId`, `ScaleId`, `InstrumentId`, `InstrumentCategory`, `InstrumentDef`, `TrackState`, `BandSong`).
 - `src/utils/musicMath.ts` — Pure music math (zero React imports): meters (`2/4`, `3/4`, `4/4`, `5/4`, `6/8`), scale rows, octave transposition, and dynamic 1-minute bar cap formulas.
-- `src/data/instruments.ts` — `HK_INSTRUMENTS` (10 HK curriculum instruments), `INSTRUMENT_BY_ID`, and `createStarterSong()`.
-- `src/data/i18n.ts` — Bilingual (`zh` Traditional Chinese / `en` English) UI dictionary `I18N`.
+- `src/data/instruments.ts` — `HK_INSTRUMENTS` (10 HK curriculum instruments), `INSTRUMENT_BY_ID`, and `createStarterSong()` (clean 3-member starter trio).
+- `src/data/i18n.ts` — Bilingual (`zh` Traditional Chinese / `en` English) UI dictionary `I18N`, including concise drawer/stage labels (`settings`, `band`, `close`, `resetSong`, `tapToPlay`, `shortNames`).
 - `src/utils/audioEngine.ts` — Local-only `BandAudioEngine` singleton (`bandAudio`) with per-instrument `Tone.Volume` channels -> master `Tone.Volume` -> `Tone.Limiter(-1)` -> destination, live BPM/volume/mute/solo updates during playback, `previewNote()`, and `Tone.getTransport().scheduleRepeat(..., '8n')` + `Tone.getDraw().schedule(...)`.
-- `src/components/BandCharacterSvg.tsx` — Custom local SVG mascots for all 10 HK characters with live bounce + musical note sparkle animations.
-- `src/components/BandStage.tsx` — Victoria Harbour sunset/twilight SVG backdrop, classroom lanterns, animated performers, and interactive character tap selection.
-- `src/components/SequencerGrid.tsx` — Full-Band Overview Bar + horizontally scrollable multi-bar interactive music sheet with sticky note/drum labels, beat-group shading, and smooth playhead auto-scroll.
-- `src/components/BandStudioShell.tsx` — Top-level studio shell orchestrating transport, meter, tempo, scale, master volume, 1-minute bar controls (`+ Bar`, `- Bar`, `Duplicate Bar`), stage, 10-instrument roster/mixer, and active sheet.
+- `src/index.css` — Snappy ~180ms articulated SVG `@keyframes` (`hit-pulse`, `hit-ripple`, `strike-left`/`right`, `mallet-chop`, `sound-wave`, `striker-tap`, `triangle-shimmer`, `tambourine-shake`, `sparkle-pop`, `bar-flash`, `key-press`, `string-vibrate`, `sweep-left`/`right`, `strum-down`/`up`, `bow-push`/`pull`, `wind-tilt-a`/`b`, `note-puff`, `head-bob`) with `transform-box: view-box`.
+- `src/components/BandCharacterSvg.tsx` — Articulated local SVG mascots driven by `{ instrumentId, active, hitCount }`. Incrementing `hitCount` remounts target limb/instrument `<g>` wrappers and alternates odd/even left-right motions cleanly without whole-body bouncing.
+- `src/components/BandStage.tsx` — Airy pastel Victoria Harbour & Hong Kong rooftop horizon (`min-h-[300px]` `flex-1`), displaying large centered characters with clean floor spotlight cues, no crowded badges, and click-to-select + preview tap.
+- `src/components/SequencerGrid.tsx` — Pure white flat circular-dot sheet with a large circular Play/Stop button anchored on the left, subtle bar dividers, soft alternating beat tinting, colored active dots, and a `+` pill at the far right edge to append bars up to the 1-minute cap.
+- `src/components/BandStudioShell.tsx` — Slim 1-row top header (`HK Band` / `香港小樂隊`, `Band (N)`, `Settings` with `BPM · Meter · Duration` readout, `繁 / EN`), `hitCounts` state tracker, active-instrument pill selector, Band Drawer (10-instrument toggle), and Settings Drawer (Tempo, Meter, Scale, Master Volume, 1-minute Bar controls, Per-Instrument Mixer, Reset).
+
+## Articulated Character Animation Mapping (`BandCharacterSvg.tsx`)
+| ID | Character | Articulated `<g>` Motion |
+| --- | --- | --- |
+| `chinese_drum` | Lion Dance Cub / 醒獅寶寶 | `left-stick` & `right-stick` arms swing alternately on odd/even hits while `drumhead` pulses with concentric ripple rings |
+| `woodblock` | Bauhinia Turtle / 洋紫荊小龜 | `mallet-arm` chops sharply down onto woodblock + acoustic wave arcs pop out |
+| `triangle_tambourine` | Tram Bell Buddy / 叮叮電車仔 | `striker-arm` taps `suspended-triangle` + shimmer & sparkle burst (`tambourine-arm` shakes on alternating hits) |
+| `xylophone` | Bamboo Panda / 竹林熊貓 | `left-mallet-paw` & `right-mallet-paw` swing down alternately onto bars + struck bar bright flash |
+| `piano_melodica` | Pineapple Bun Kid / 菠蘿包樂手 | `left-hand` & `right-hand` press down alternately onto melodica keys + key highlight flash |
+| `guzheng` | Junk Boat Crane / 帆船白鶴 | `pluck-wing` sweeps horizontally across `guzheng-strings` + string vibration + golden note sparkle |
+| `guitar_bass` | Star Ferry Sailor / 天星小輪水手 | `strum-arm` sweeps across tilted `guitar-strings` + string vibration |
+| `erhu` | Red Lantern Sparrow / 紅燈籠麻雀 | `bow-arm` slides horizontally back and forth across `erhu-strings` on odd/even hits |
+| `recorder` | Pink Dolphin / 中華白海豚 | `dolphin-tilt` tilts gently while animated `note-puffs` float from the recorder tip |
+| `dizi` | Peak Monkey / 太平山小猴 | `monkey-flute-tilt` tilts playfully while animated `flute-note-puffs` float from the flute end |
 
 ## 10 HK Primary School Curriculum Instruments
 | ID | Category | English / 繁體中文 | HK Character | Tone.js Synthesis |

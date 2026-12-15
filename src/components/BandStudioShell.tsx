@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Check,
   Clock,
   CopyPlus,
-  Languages,
+  Drum,
   Minus,
   Music2,
-  Play,
   Plus,
-  Square,
+  RotateCcw,
+  Settings,
   Trash2,
-  Users,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { I18N } from '../data/i18n';
 import {
@@ -39,11 +40,28 @@ import { BandCharacterSvg } from './BandCharacterSvg';
 import { BandStage } from './BandStage';
 import { SequencerGrid } from './SequencerGrid';
 
+type ActiveDrawer = 'band' | 'settings' | null;
+
+function createInitialHitCounts(): Record<InstrumentId, number> {
+  return {
+    woodblock: 0,
+    triangle_tambourine: 0,
+    chinese_drum: 0,
+    xylophone: 0,
+    recorder: 0,
+    piano_melodica: 0,
+    guitar_bass: 0,
+    guzheng: 0,
+    erhu: 0,
+    dizi: 0,
+  };
+}
+
 export function BandStudioShell() {
   const [locale, setLocale] = useState<Locale>('zh');
   const [song, setSong] = useState<BandSong>(() => createStarterSong());
   const [selectedInstrument, setSelectedInstrument] =
-    useState<InstrumentId>('xylophone');
+    useState<InstrumentId>('chinese_drum');
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
   const [activeInstruments, setActiveInstruments] = useState<InstrumentId[]>(
@@ -52,6 +70,10 @@ export function BandStudioShell() {
   const [tappedInstrument, setTappedInstrument] = useState<InstrumentId | null>(
     null
   );
+  const [hitCounts, setHitCounts] = useState<Record<InstrumentId, number>>(
+    createInitialHitCounts
+  );
+  const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(null);
 
   const songRef = useRef<BandSong>(song);
   const tapTimerRef = useRef<number | null>(null);
@@ -70,9 +92,23 @@ export function BandStudioShell() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!activeDrawer) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setActiveDrawer(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeDrawer]);
+
   const copy = I18N[locale];
   const activeDef = INSTRUMENT_BY_ID[selectedInstrument];
-  const activeTrack = song.tracks[selectedInstrument];
+  const enabledInstruments = HK_INSTRUMENTS.filter(
+    (inst) => song.tracks[inst.id].enabled
+  );
+  const enabledCount = enabledInstruments.length;
 
   const maxBars = getMaxBarsForOneMinute(song.bpm, song.timeSignature);
   const durationSeconds = getSongDurationSeconds(
@@ -85,13 +121,17 @@ export function BandStudioShell() {
     song.bpm,
     song.timeSignature
   );
-  const durationPercent = Math.min(100, Math.round((durationSeconds / 60) * 100));
-  const enabledCount = HK_INSTRUMENTS.filter(
-    (inst) => song.tracks[inst.id].enabled
-  ).length;
+  const durationPercent = Math.min(
+    100,
+    Math.round((durationSeconds / 60) * 100)
+  );
 
   const triggerStageTapAnimation = useCallback((id: InstrumentId) => {
     setTappedInstrument(id);
+    setHitCounts((prev) => ({
+      ...prev,
+      [id]: prev[id] + 1,
+    }));
     if (tapTimerRef.current !== null) {
       window.clearTimeout(tapTimerRef.current);
     }
@@ -114,6 +154,15 @@ export function BandStudioShell() {
     await bandAudio.start(songRef, (step, firingIds) => {
       setCurrentStep(step);
       setActiveInstruments(firingIds);
+      if (firingIds.length > 0) {
+        setHitCounts((prev) => {
+          const next = { ...prev };
+          for (const id of firingIds) {
+            next[id] = next[id] + 1;
+          }
+          return next;
+        });
+      }
     });
   };
 
@@ -241,20 +290,33 @@ export function BandStudioShell() {
   };
 
   const handleToggleEnabled = (id: InstrumentId) => {
-    setSong((prev) => {
-      const track = prev.tracks[id];
-      const nextEnabled = !track.enabled;
-      return {
-        ...prev,
-        tracks: {
-          ...prev.tracks,
-          [id]: {
-            ...track,
-            enabled: nextEnabled,
-          },
+    const currentlyEnabled = song.tracks[id].enabled;
+    const nextEnabled = !currentlyEnabled;
+
+    setSong((prev) => ({
+      ...prev,
+      tracks: {
+        ...prev.tracks,
+        [id]: {
+          ...prev.tracks[id],
+          enabled: nextEnabled,
         },
-      };
-    });
+      },
+    }));
+
+    if (nextEnabled) {
+      setSelectedInstrument(id);
+      triggerStageTapAnimation(id);
+      const def = INSTRUMENT_BY_ID[id];
+      void bandAudio.previewNote(id, def.isPercussion ? 0 : 2, song.scale);
+    } else if (id === selectedInstrument) {
+      const fallback = HK_INSTRUMENTS.find(
+        (inst) => inst.id !== id && song.tracks[inst.id].enabled
+      );
+      if (fallback) {
+        setSelectedInstrument(fallback.id);
+      }
+    }
   };
 
   const handleTrackVolumeChange = (id: InstrumentId, nextVol: number) => {
@@ -310,6 +372,16 @@ export function BandStudioShell() {
     }));
   };
 
+  const handleResetSong = () => {
+    bandAudio.stop();
+    setIsPlaying(false);
+    setCurrentStep(0);
+    setActiveInstruments([]);
+    setHitCounts(createInitialHitCounts());
+    setSong(createStarterSong());
+    setSelectedInstrument('chinese_drum');
+  };
+
   const handleToggleCell = (stepIndex: number, rowIndex: number) => {
     const currentlyActive = Boolean(
       song.tracks[selectedInstrument].pattern[stepIndex]?.includes(rowIndex)
@@ -350,433 +422,556 @@ export function BandStudioShell() {
     });
   };
 
-  const activeCellCount = Object.values(activeTrack.pattern).reduce(
-    (sum, rows) => sum + rows.length,
-    0
-  );
-
   return (
-    <div className="min-h-screen bg-gradient-to-b from-amber-50 via-orange-50/60 to-rose-50 text-slate-900">
-      <div className="mx-auto max-w-7xl space-y-5 px-3 py-4 sm:px-6 sm:py-6">
-        {/* Top Playful Control Bar */}
-        <header className="rounded-3xl border-2 border-amber-200 bg-white/95 p-4 shadow-lg sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-100 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-amber-500 text-white shadow-md">
-                <Music2 className="h-6 w-6" />
-              </div>
-              <div>
-                <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
-                  {copy.appTitle}
-                </h1>
-                <p className="text-xs font-semibold text-slate-500 sm:text-sm">
-                  {copy.appSubtitle} ·{' '}
-                  <span className="text-amber-700">
-                    {locale === 'zh' ? song.titleZh : song.titleEn}
-                  </span>
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              {/* Bilingual Toggle Pill */}
-              <button
-                type="button"
-                onClick={() =>
-                  setLocale((prev) => (prev === 'zh' ? 'en' : 'zh'))
-                }
-                className="inline-flex items-center gap-1.5 rounded-full border-2 border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-extrabold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer"
-              >
-                <Languages className="h-4 w-4 text-amber-600" />
-                {copy.langToggle}
-              </button>
-
-              {/* Play / Stop Transport */}
-              <button
-                type="button"
-                onClick={() => void handleTogglePlay()}
-                className={`inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-extrabold text-white shadow-md transition-all active:scale-95 cursor-pointer ${
-                  isPlaying
-                    ? 'bg-slate-800 hover:bg-slate-900'
-                    : 'bg-rose-500 hover:bg-rose-600'
-                }`}
-              >
-                {isPlaying ? (
-                  <>
-                    <Square className="h-4 w-4 fill-current" />
-                    {copy.stop}
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-4 w-4 fill-current" />
-                    {copy.play}
-                  </>
-                )}
-              </button>
-            </div>
+    <div className="flex min-h-dvh flex-col bg-[#fdfcf8] text-slate-800">
+      {/* Minimal Slim Header (1 Row, 3 Right Pills) */}
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-slate-100 bg-white/90 px-3 backdrop-blur-xs sm:px-6">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-amber-400 text-white shadow-xs">
+            <Music2 className="h-4 w-4" />
           </div>
+          <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
+            {copy.appTitle}
+          </h1>
+        </div>
 
-          {/* Controls Grid: Meter, Tempo, Scale, Master Volume, 1-Minute Bar Builder */}
-          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-12">
-            {/* Meter Selector */}
-            <div className="xl:col-span-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3">
-              <div className="mb-1.5 text-xs font-extrabold text-slate-600">
-                {copy.timeSignature}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {TIME_SIGNATURE_LIST.map((ts) => {
-                  const selected = song.timeSignature === ts;
-                  return (
-                    <button
-                      key={ts}
-                      type="button"
-                      onClick={() => handleTimeSignatureChange(ts)}
-                      className={`rounded-xl px-2.5 py-1.5 text-xs font-extrabold transition-all cursor-pointer ${
-                        selected
-                          ? 'bg-amber-500 text-white shadow-xs'
-                          : 'bg-white text-slate-700 border border-slate-200 hover:bg-amber-50'
-                      }`}
-                    >
-                      {ts}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+        <div className="flex items-center gap-2">
+          {/* 1. Band Drawer Trigger */}
+          <button
+            type="button"
+            onClick={() =>
+              setActiveDrawer((prev) => (prev === 'band' ? null : 'band'))
+            }
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-extrabold text-slate-700 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 cursor-pointer"
+          >
+            <Drum className="h-3.5 w-3.5 text-rose-500" />
+            <span>
+              {copy.band} ({enabledCount})
+            </span>
+          </button>
 
-            {/* Tempo Slider */}
-            <div className="xl:col-span-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3">
-              <div className="mb-1.5 flex items-center justify-between text-xs font-extrabold text-slate-600">
-                <span>{copy.tempo}</span>
-                <span className="rounded-lg bg-rose-100 px-2 py-0.5 text-rose-700">
-                  {song.bpm} {copy.bpmUnit}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={60}
-                max={180}
-                step={1}
-                value={song.bpm}
-                onChange={(e) => handleBpmChange(Number(e.target.value))}
-                aria-label={copy.tempo}
-                className="w-full accent-rose-500 cursor-pointer"
-              />
-            </div>
+          {/* 2. Settings Drawer Trigger */}
+          <button
+            type="button"
+            onClick={() =>
+              setActiveDrawer((prev) =>
+                prev === 'settings' ? null : 'settings'
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-extrabold text-slate-700 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 cursor-pointer"
+          >
+            <Settings className="h-3.5 w-3.5 text-slate-500" />
+            <span>{copy.settings}</span>
+            <span className="hidden text-[11px] font-semibold text-slate-400 sm:inline">
+              · {song.bpm} {copy.bpmUnit} · {song.timeSignature} ·{' '}
+              {formattedDuration}
+            </span>
+          </button>
 
-            {/* Scale + Master Volume */}
-            <div className="xl:col-span-3 flex flex-col justify-between gap-2.5 rounded-2xl border border-slate-200 bg-slate-50/80 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-slate-600">
-                  {copy.scale}
-                </span>
-                <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5">
-                  {(['pentatonic', 'major'] as const).map((scaleOption) => (
-                    <button
-                      key={scaleOption}
-                      type="button"
-                      onClick={() => handleScaleChange(scaleOption)}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-extrabold transition-colors cursor-pointer ${
-                        song.scale === scaleOption
-                          ? 'bg-emerald-500 text-white'
-                          : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      {copy.scales[scaleOption]}
-                    </button>
-                  ))}
-                </div>
-              </div>
+          {/* 3. Bilingual Language Toggle Pill */}
+          <button
+            type="button"
+            onClick={() =>
+              setLocale((prev) => (prev === 'zh' ? 'en' : 'zh'))
+            }
+            aria-label="Toggle language"
+            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-extrabold transition-colors hover:bg-slate-100 cursor-pointer"
+          >
+            <span
+              className={locale === 'zh' ? 'text-slate-900' : 'text-slate-400'}
+            >
+              繁
+            </span>
+            <span className="text-slate-300">/</span>
+            <span
+              className={locale === 'en' ? 'text-slate-900' : 'text-slate-400'}
+            >
+              EN
+            </span>
+          </button>
+        </div>
+      </header>
 
-              <div className="flex items-center gap-2">
-                <Volume2 className="h-4 w-4 shrink-0 text-slate-600" />
-                <span className="text-xs font-extrabold text-slate-600 shrink-0">
-                  {copy.masterVolume}
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={song.masterVolume}
-                  onChange={(e) =>
-                    handleMasterVolumeChange(Number(e.target.value))
-                  }
-                  aria-label={copy.masterVolume}
-                  className="w-full accent-emerald-500 cursor-pointer"
-                />
-                <span className="w-8 text-right text-xs font-extrabold text-slate-700">
-                  {song.masterVolume}
-                </span>
-              </div>
-            </div>
+      {/* Top ~55%: Airy Pastel Rhythm Stage */}
+      <BandStage
+        locale={locale}
+        song={song}
+        selectedInstrument={selectedInstrument}
+        activeInstruments={activeInstruments}
+        tappedInstrument={tappedInstrument}
+        hitCounts={hitCounts}
+        onSelectCharacter={handleSelectCharacter}
+        onOpenBandDrawer={() => setActiveDrawer('band')}
+      />
 
-            {/* Live 1-Minute Timer & Bar Controls */}
-            <div className="xl:col-span-3 flex flex-col justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/80 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950">
-                  <Clock className="h-3.5 w-3.5 text-amber-600" />
-                  {formattedDuration} / 1:00
-                </span>
-                <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold text-amber-800 border border-amber-200">
-                  {song.bars >= maxBars ? copy.maxReached : copy.upToOneMin}
-                </span>
-              </div>
-
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-amber-200/80">
-                <div
-                  className="h-full rounded-full bg-amber-500 transition-all duration-300"
-                  style={{ width: `${durationPercent}%` }}
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <span className="text-xs font-extrabold text-amber-950">
-                  {song.bars}/{maxBars} {copy.bars}
-                </span>
-                <div className="flex flex-wrap items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={handleRemoveBar}
-                    disabled={song.bars <= 1}
-                    className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-white px-2 py-1 text-[11px] font-extrabold text-amber-900 hover:bg-amber-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                    title={copy.removeBar}
-                  >
-                    <Minus className="h-3 w-3" />
-                    {copy.barLabel}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAddBar}
-                    disabled={song.bars >= maxBars}
-                    className="inline-flex items-center gap-1 rounded-xl bg-amber-500 px-2 py-1 text-[11px] font-extrabold text-white hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                    title={copy.addBar}
-                  >
-                    <Plus className="h-3 w-3" />
-                    {copy.barLabel}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDuplicateBar}
-                    disabled={song.bars >= maxBars}
-                    className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-white px-2 py-1 text-[11px] font-extrabold text-amber-900 hover:bg-amber-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                    title={copy.duplicateBar}
-                  >
-                    <CopyPlus className="h-3 w-3" />
-                    {copy.duplicateBar}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        {/* Animated Victoria Harbour Band Stage */}
-        <BandStage
-          locale={locale}
-          song={song}
-          selectedInstrument={selectedInstrument}
-          activeInstruments={activeInstruments}
-          tappedInstrument={tappedInstrument}
-          isPlaying={isPlaying}
-          currentStep={currentStep}
-          onSelectCharacter={handleSelectCharacter}
-        />
-
-        {/* Band Roster & Mixer Strip */}
-        <section className="rounded-3xl border-2 border-amber-200 bg-white/95 p-4 shadow-md space-y-4">
+      {/* Bottom ~45%: Instrument Pills + Clean Circular-Dot Sequencer */}
+      <section className="shrink-0 border-t border-slate-100 bg-[#fafaf8] px-3 pb-4 pt-3 sm:px-6 sm:pb-5">
+        <div className="mx-auto max-w-6xl space-y-2.5">
+          {/* Active Instrument Pill Selector */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-rose-500" />
-              <h2 className="text-base font-extrabold text-slate-900">
-                {copy.bandMembers} ({enabledCount}/10)
-              </h2>
-            </div>
-            <p className="text-xs font-semibold text-slate-500">
-              {copy.bandMembersHint}
-            </p>
-          </div>
-
-          {/* 10 HK Instruments Roster Cards */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-            {HK_INSTRUMENTS.map((inst) => {
-              const track = song.tracks[inst.id];
-              const isSelected = selectedInstrument === inst.id;
-              const isFiring =
-                isPlaying &&
-                track.enabled &&
-                activeInstruments.includes(inst.id);
-
-              return (
-                <div
-                  key={inst.id}
-                  className={`flex flex-col justify-between rounded-2xl border-2 p-2.5 transition-all ${
-                    isSelected
-                      ? `border-slate-800 bg-amber-50/70 shadow-sm ring-2 ${inst.ringClass}`
-                      : track.enabled
-                        ? 'border-amber-200 bg-white hover:border-amber-300'
-                        : 'border-slate-200 bg-slate-50/70 opacity-80 hover:opacity-100'
-                  }`}
-                >
+            <div className="flex flex-wrap items-center gap-2">
+              {enabledInstruments.map((inst) => {
+                const isSelected = selectedInstrument === inst.id;
+                return (
                   <button
+                    key={inst.id}
                     type="button"
                     onClick={() => handleSelectCharacter(inst.id)}
-                    className="flex items-center gap-2 text-left cursor-pointer"
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold transition-all cursor-pointer active:scale-95 ${
+                      isSelected
+                        ? 'text-white shadow-sm'
+                        : 'border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                    }`}
+                    style={
+                      isSelected
+                        ? { backgroundColor: inst.color }
+                        : undefined
+                    }
                   >
                     <BandCharacterSvg
                       instrumentId={inst.id}
-                      active={isFiring}
-                      size={44}
+                      size={22}
                       className="shrink-0"
                     />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1">
-                        <span
-                          className={`inline-block h-2 w-2 shrink-0 rounded-full ${inst.bgClass}`}
-                        />
-                        <span className="truncate text-xs font-extrabold text-slate-900">
-                          {locale === 'zh' ? inst.nameZh : inst.nameEn}
-                        </span>
-                      </div>
-                      <div className="truncate text-[11px] font-bold text-slate-500">
-                        {locale === 'zh' ? inst.characterZh : inst.characterEn}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1">
-                        <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
-                          {copy.categories[inst.category]}
-                        </span>
-                        {track.muted && (
-                          <span className="rounded-md bg-slate-700 px-1 text-[10px] font-bold text-white">
-                            M
-                          </span>
-                        )}
-                        {track.solo && (
-                          <span className="rounded-md bg-amber-400 px-1 text-[10px] font-extrabold text-amber-950">
-                            S
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                    <span>{copy.shortNames[inst.id]}</span>
                   </button>
-
-                  <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-slate-100 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleEnabled(inst.id)}
-                      className={`flex-1 rounded-xl px-2 py-1 text-[11px] font-extrabold transition-colors cursor-pointer ${
-                        track.enabled
-                          ? `${inst.bgClass} text-white shadow-xs`
-                          : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                      }`}
-                    >
-                      {track.enabled ? copy.inBand : copy.joinBand}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Selected Instrument Mixer & Sheet Header */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-3">
-            <div className="flex items-center gap-3">
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-xl ${activeDef.bgClass} text-white shadow-xs`}
-              >
-                <BandCharacterSvg instrumentId={selectedInstrument} size={36} />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-extrabold text-slate-900">
-                    {copy.activeSheet}:{' '}
-                    {locale === 'zh' ? activeDef.nameZh : activeDef.nameEn}
-                  </span>
-                  <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-slate-600 border border-amber-200">
-                    {activeCellCount} {copy.notesCount}
-                  </span>
-                </div>
-                <p className="text-xs font-semibold text-slate-500">
-                  {copy.liveEditHint}
-                </p>
-              </div>
-            </div>
-
-            {/* Per-Instrument Volume / Mute / Solo / Clear */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5">
-                {activeTrack.muted || activeTrack.volume === 0 ? (
-                  <VolumeX className="h-4 w-4 text-slate-400" />
-                ) : (
-                  <Volume2 className="h-4 w-4 text-slate-600" />
-                )}
-                <span className="text-xs font-extrabold text-slate-600">
-                  {copy.trackVolume}
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={activeTrack.volume}
-                  onChange={(e) =>
-                    handleTrackVolumeChange(
-                      selectedInstrument,
-                      Number(e.target.value)
-                    )
-                  }
-                  aria-label={copy.trackVolume}
-                  className="w-24 accent-amber-500 cursor-pointer"
-                />
-                <span className="w-7 text-right text-xs font-extrabold text-slate-700">
-                  {activeTrack.volume}
-                </span>
-              </div>
+                );
+              })}
 
               <button
                 type="button"
-                onClick={() => handleToggleMute(selectedInstrument)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition-colors cursor-pointer ${
-                  activeTrack.muted
-                    ? 'bg-slate-800 text-white'
-                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                }`}
+                onClick={() => setActiveDrawer('band')}
+                title={copy.bandMembers}
+                aria-label={copy.bandMembers}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-slate-300 bg-white text-slate-500 transition-colors hover:border-slate-400 hover:text-slate-700 cursor-pointer"
               >
-                {copy.mute}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleToggleSolo(selectedInstrument)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition-colors cursor-pointer ${
-                  activeTrack.solo
-                    ? 'bg-amber-400 text-amber-950 shadow-xs'
-                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-amber-50'
-                }`}
-              >
-                {copy.solo}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleClearTrack(selectedInstrument)}
-                className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-extrabold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {copy.clearTrack}
+                <Plus className="h-4 w-4" />
               </button>
             </div>
+
+            <span className="hidden text-xs font-semibold text-slate-400 md:inline">
+              {copy.tapToPlay}
+            </span>
           </div>
 
-          {/* Interactive Sequencer Grid */}
+          {/* Flat Circular-Dot Rhythm Grid */}
           <SequencerGrid
             locale={locale}
             song={song}
             instrument={activeDef}
             isPlaying={isPlaying}
             currentStep={currentStep}
+            maxBars={maxBars}
+            onTogglePlay={() => void handleTogglePlay()}
             onToggleCell={handleToggleCell}
-            onSelectInstrument={setSelectedInstrument}
+            onAddBar={handleAddBar}
           />
-        </section>
-      </div>
+        </div>
+      </section>
+
+      {/* Band Drawer (10 HK Instrument Roster Toggle) */}
+      {activeDrawer === 'band' && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-slate-900/25 backdrop-blur-[2px]"
+          onClick={() => setActiveDrawer(null)}
+        >
+          <aside
+            aria-label={copy.bandMembers}
+            className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900">
+                  {copy.bandMembers} ({enabledCount}/10)
+                </h2>
+                <p className="text-xs font-semibold text-slate-500">
+                  {copy.bandMembersHint}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveDrawer(null)}
+                aria-label={copy.close}
+                className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+                {copy.close}
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {HK_INSTRUMENTS.map((inst) => {
+                  const track = song.tracks[inst.id];
+                  const isEnabled = track.enabled;
+
+                  return (
+                    <button
+                      key={inst.id}
+                      type="button"
+                      onClick={() => handleToggleEnabled(inst.id)}
+                      className={`relative flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition-all cursor-pointer ${
+                        isEnabled
+                          ? 'shadow-xs'
+                          : 'border-slate-100 bg-slate-50/70 opacity-75 hover:opacity-100 hover:border-slate-200'
+                      }`}
+                      style={
+                        isEnabled
+                          ? {
+                              borderColor: inst.color,
+                              backgroundColor: `${inst.color}12`,
+                            }
+                          : undefined
+                      }
+                    >
+                      <BandCharacterSvg
+                        instrumentId={inst.id}
+                        size={48}
+                        className="shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-extrabold text-slate-900">
+                          {locale === 'zh' ? inst.nameZh : inst.nameEn}
+                        </div>
+                        <div className="truncate text-[11px] font-bold text-slate-500">
+                          {locale === 'zh'
+                            ? inst.characterZh
+                            : inst.characterEn}
+                        </div>
+                        <span className="mt-1 inline-block rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-500 border border-slate-200/70">
+                          {copy.categories[inst.category]}
+                        </span>
+                      </div>
+
+                      <span
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white transition-colors ${
+                          isEnabled ? '' : 'bg-slate-200 text-slate-500'
+                        }`}
+                        style={
+                          isEnabled
+                            ? { backgroundColor: inst.color }
+                            : undefined
+                        }
+                      >
+                        {isEnabled ? (
+                          <Check className="h-3.5 w-3.5 stroke-[3]" />
+                        ) : (
+                          <Plus className="h-3.5 w-3.5" />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Settings Drawer (All Advanced Controls) */}
+      {activeDrawer === 'settings' && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-slate-900/25 backdrop-blur-[2px]"
+          onClick={() => setActiveDrawer(null)}
+        >
+          <aside
+            aria-label={copy.settings}
+            className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div className="flex items-center gap-2">
+                <Settings className="h-4 w-4 text-slate-600" />
+                <h2 className="text-base font-extrabold text-slate-900">
+                  {copy.settings}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveDrawer(null)}
+                aria-label={copy.close}
+                className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+                {copy.close}
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto p-5">
+              {/* Tempo Slider */}
+              <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+                <div className="mb-2 flex items-center justify-between text-xs font-extrabold text-slate-700">
+                  <span>{copy.tempo}</span>
+                  <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-rose-700">
+                    {song.bpm} {copy.bpmUnit}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={60}
+                  max={180}
+                  step={1}
+                  value={song.bpm}
+                  onChange={(e) => handleBpmChange(Number(e.target.value))}
+                  aria-label={copy.tempo}
+                  className="w-full accent-rose-500 cursor-pointer"
+                />
+              </div>
+
+              {/* Time Signature */}
+              <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+                <div className="mb-2 text-xs font-extrabold text-slate-700">
+                  {copy.timeSignature}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {TIME_SIGNATURE_LIST.map((ts) => {
+                    const selected = song.timeSignature === ts;
+                    return (
+                      <button
+                        key={ts}
+                        type="button"
+                        onClick={() => handleTimeSignatureChange(ts)}
+                        className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition-colors cursor-pointer ${
+                          selected
+                            ? 'bg-sky-500 text-white shadow-xs'
+                            : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {ts}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Scale & Master Volume */}
+              <div className="space-y-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-slate-700">
+                    {copy.scale}
+                  </span>
+                  <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5">
+                    {(['pentatonic', 'major'] as const).map((scaleOption) => (
+                      <button
+                        key={scaleOption}
+                        type="button"
+                        onClick={() => handleScaleChange(scaleOption)}
+                        className={`rounded-lg px-3 py-1 text-xs font-extrabold transition-colors cursor-pointer ${
+                          song.scale === scaleOption
+                            ? 'bg-emerald-500 text-white'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {copy.scales[scaleOption]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <Volume2 className="h-4 w-4 shrink-0 text-slate-500" />
+                  <span className="shrink-0 text-xs font-extrabold text-slate-700">
+                    {copy.masterVolume}
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={song.masterVolume}
+                    onChange={(e) =>
+                      handleMasterVolumeChange(Number(e.target.value))
+                    }
+                    aria-label={copy.masterVolume}
+                    className="w-full accent-emerald-500 cursor-pointer"
+                  />
+                  <span className="w-7 text-right text-xs font-extrabold text-slate-700">
+                    {song.masterVolume}
+                  </span>
+                </div>
+              </div>
+
+              {/* Bar & 1-Minute Cap Controls */}
+              <div className="space-y-3 rounded-2xl border border-amber-200/80 bg-amber-50/60 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950">
+                    <Clock className="h-3.5 w-3.5 text-amber-600" />
+                    {formattedDuration} / 1:00
+                  </span>
+                  <span className="rounded-full border border-amber-200 bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-amber-800">
+                    {song.bars >= maxBars ? copy.maxReached : copy.upToOneMin}
+                  </span>
+                </div>
+
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-amber-200/80">
+                  <div
+                    className="h-full rounded-full bg-amber-500 transition-all duration-300"
+                    style={{ width: `${durationPercent}%` }}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-amber-950">
+                    {song.bars}/{maxBars} {copy.bars}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleRemoveBar}
+                      disabled={song.bars <= 1}
+                      className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    >
+                      <Minus className="h-3 w-3" />
+                      {copy.barLabel}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAddBar}
+                      disabled={song.bars >= maxBars}
+                      className="inline-flex items-center gap-1 rounded-xl bg-amber-500 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                      {copy.barLabel}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDuplicateBar}
+                      disabled={song.bars >= maxBars}
+                      className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    >
+                      <CopyPlus className="h-3 w-3" />
+                      {copy.duplicateBar}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Per-Instrument Mixer (Volume / Mute / Solo / Clear) */}
+              <div className="space-y-2.5">
+                <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">
+                  {copy.instrumentMixer}
+                </h3>
+
+                {enabledInstruments.length === 0 ? (
+                  <p className="rounded-2xl border border-slate-100 bg-slate-50 p-3 text-xs font-semibold text-slate-500">
+                    {copy.emptyStageHint}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {enabledInstruments.map((inst) => {
+                      const track = song.tracks[inst.id];
+                      const noteCount = Object.values(track.pattern).reduce(
+                        (sum, rows) => sum + rows.length,
+                        0
+                      );
+
+                      return (
+                        <div
+                          key={inst.id}
+                          className="space-y-2 rounded-2xl border border-slate-200/80 bg-white p-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <BandCharacterSvg
+                                instrumentId={inst.id}
+                                size={32}
+                                className="shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <div className="truncate text-xs font-extrabold text-slate-800">
+                                  {copy.shortNames[inst.id]}
+                                </div>
+                                <div className="text-[11px] font-semibold text-slate-400">
+                                  {noteCount} {copy.notesCount}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleMute(inst.id)}
+                                title={copy.mute}
+                                aria-label={`${copy.mute} ${copy.shortNames[inst.id]}`}
+                                className={`rounded-lg px-2 py-1 text-[11px] font-extrabold transition-colors cursor-pointer ${
+                                  track.muted
+                                    ? 'bg-slate-800 text-white'
+                                    : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                                }`}
+                              >
+                                M
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleSolo(inst.id)}
+                                title={copy.solo}
+                                aria-label={`${copy.solo} ${copy.shortNames[inst.id]}`}
+                                className={`rounded-lg px-2 py-1 text-[11px] font-extrabold transition-colors cursor-pointer ${
+                                  track.solo
+                                    ? 'bg-amber-400 text-amber-950'
+                                    : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-amber-50'
+                                }`}
+                              >
+                                S
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleClearTrack(inst.id)}
+                                title={copy.clearTrack}
+                                aria-label={`${copy.clearTrack} ${copy.shortNames[inst.id]}`}
+                                className="rounded-lg border border-rose-200 bg-white p-1.5 text-rose-500 hover:bg-rose-50 cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {track.muted || track.volume === 0 ? (
+                              <VolumeX className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            ) : (
+                              <Volume2 className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                            )}
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={track.volume}
+                              onChange={(e) =>
+                                handleTrackVolumeChange(
+                                  inst.id,
+                                  Number(e.target.value)
+                                )
+                              }
+                              aria-label={`${copy.trackVolume} ${copy.shortNames[inst.id]}`}
+                              className="w-full accent-sky-500 cursor-pointer"
+                            />
+                            <span className="w-7 text-right text-[11px] font-bold text-slate-500">
+                              {track.volume}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Reset Song Button */}
+              <div className="border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={handleResetSong}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50/70 px-4 py-2.5 text-xs font-extrabold text-rose-600 transition-colors hover:bg-rose-100 cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {copy.resetSong}
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

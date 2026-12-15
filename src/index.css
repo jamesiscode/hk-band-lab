@@ -3,78 +3,461 @@
 @layer base {
   body {
     font-family: "Nunito", "Noto Sans TC", sans-serif;
-    background-color: #fffbeb;
-    color: #0f172a;
+    background-color: #fdfcf8;
+    color: #1e293b;
   }
 }
 
-@keyframes band-bounce {
+@keyframes hit-pulse {
   0% {
-    transform: translateY(0) scale(1) rotate(0deg);
+    transform: scale(1);
+  }
+  28% {
+    transform: scale(1.12, 0.94);
+  }
+  68% {
+    transform: scale(0.98, 1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes hit-ripple {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.82);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes strike-left {
+  0% {
+    transform: rotate(0deg);
+  }
+  28% {
+    transform: rotate(28deg);
+  }
+  74% {
+    transform: rotate(-4deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes strike-right {
+  0% {
+    transform: rotate(0deg);
+  }
+  28% {
+    transform: rotate(-28deg);
+  }
+  74% {
+    transform: rotate(4deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes mallet-chop {
+  0% {
+    transform: rotate(0deg);
+  }
+  26% {
+    transform: rotate(-34deg);
+  }
+  72% {
+    transform: rotate(4deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes sound-wave {
+  0% {
+    opacity: 0;
+    transform: scale(0.65) translateY(2px);
   }
   30% {
-    transform: translateY(-9px) scale(1.06, 0.96) rotate(-3deg);
-  }
-  65% {
-    transform: translateY(-4px) scale(0.98, 1.04) rotate(3deg);
-  }
-  100% {
-    transform: translateY(0) scale(1) rotate(0deg);
-  }
-}
-
-@keyframes note-sparkle {
-  0% {
-    opacity: 0;
-    transform: translateY(4px) scale(0.7);
-  }
-  45% {
     opacity: 1;
-    transform: translateY(-4px) scale(1.08);
+    transform: scale(1.05) translateY(-1px);
   }
   100% {
     opacity: 0;
-    transform: translateY(-10px) scale(0.85);
+    transform: scale(1.3) translateY(-6px);
   }
 }
 
-@keyframes lantern-sway {
-  0%,
-  100% {
-    transform: rotate(-3deg);
+@keyframes striker-tap {
+  0% {
+    transform: rotate(0deg);
   }
-  50% {
+  24% {
+    transform: rotate(-24deg);
+  }
+  72% {
     transform: rotate(3deg);
   }
+  100% {
+    transform: rotate(0deg);
+  }
 }
 
-.animate-band-bounce {
-  animation: band-bounce 0.34s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+@keyframes triangle-shimmer {
+  0% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(-9deg);
+  }
+  42% {
+    transform: rotate(8deg);
+  }
+  64% {
+    transform: rotate(-5deg);
+  }
+  84% {
+    transform: rotate(3deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
 }
 
-.animate-note-sparkle {
-  animation: note-sparkle 0.55s ease-out infinite;
+@keyframes tambourine-shake {
+  0% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(12deg);
+  }
+  52% {
+    transform: rotate(-11deg);
+  }
+  78% {
+    transform: rotate(6deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
 }
 
-.animate-lantern-sway {
-  animation: lantern-sway 3.6s ease-in-out infinite;
+@keyframes sparkle-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+}
+
+@keyframes bar-flash {
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes key-press {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  28% {
+    transform: translateY(5px) scale(0.96);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes string-vibrate {
+  0% {
+    transform: translateY(0);
+  }
+  20% {
+    transform: translateY(-1.8px);
+  }
+  40% {
+    transform: translateY(1.6px);
+  }
+  60% {
+    transform: translateY(-1.1px);
+  }
+  80% {
+    transform: translateY(0.7px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes sweep-right {
+  0% {
+    transform: translateX(-6px) rotate(-7deg);
+  }
+  45% {
+    transform: translateX(9px) rotate(10deg);
+  }
+  100% {
+    transform: translateX(0) rotate(0deg);
+  }
+}
+
+@keyframes sweep-left {
+  0% {
+    transform: translateX(6px) rotate(7deg);
+  }
+  45% {
+    transform: translateX(-9px) rotate(-10deg);
+  }
+  100% {
+    transform: translateX(0) rotate(0deg);
+  }
+}
+
+@keyframes strum-down {
+  0% {
+    transform: rotate(0deg);
+  }
+  36% {
+    transform: rotate(26deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes strum-up {
+  0% {
+    transform: rotate(0deg);
+  }
+  36% {
+    transform: rotate(-20deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes bow-push {
+  0% {
+    transform: translateX(-6px);
+  }
+  100% {
+    transform: translateX(8px);
+  }
+}
+
+@keyframes bow-pull {
+  0% {
+    transform: translateX(8px);
+  }
+  100% {
+    transform: translateX(-6px);
+  }
+}
+
+@keyframes wind-tilt-a {
+  0% {
+    transform: rotate(0deg) translateY(0);
+  }
+  35% {
+    transform: rotate(-5deg) translateY(-2px);
+  }
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+}
+
+@keyframes wind-tilt-b {
+  0% {
+    transform: rotate(0deg) translateY(0);
+  }
+  35% {
+    transform: rotate(5deg) translateY(-2px);
+  }
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+}
+
+@keyframes note-puff {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.55);
+  }
+  28% {
+    opacity: 1;
+    transform: translate(6px, -6px) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(16px, -18px) scale(0.85);
+  }
+}
+
+@keyframes head-bob {
+  0% {
+    transform: translateY(0);
+  }
+  35% {
+    transform: translateY(2px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+.anim-hit-pulse,
+.anim-hit-ripple,
+.anim-strike-left,
+.anim-strike-right,
+.anim-mallet-chop,
+.anim-sound-wave,
+.anim-striker-tap,
+.anim-triangle-shimmer,
+.anim-tambourine-shake,
+.anim-sparkle-pop,
+.anim-bar-flash,
+.anim-key-press,
+.anim-string-vibrate,
+.anim-sweep-right,
+.anim-sweep-left,
+.anim-strum-down,
+.anim-strum-up,
+.anim-bow-push,
+.anim-bow-pull,
+.anim-wind-tilt-a,
+.anim-wind-tilt-b,
+.anim-note-puff,
+.anim-head-bob {
+  transform-box: view-box;
+}
+
+.anim-hit-pulse {
+  animation: hit-pulse 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-hit-ripple {
+  animation: hit-ripple 320ms ease-out forwards;
+}
+
+.anim-strike-left {
+  animation: strike-left 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-strike-right {
+  animation: strike-right 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-mallet-chop {
+  animation: mallet-chop 175ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-sound-wave {
+  animation: sound-wave 280ms ease-out forwards;
+}
+
+.anim-striker-tap {
+  animation: striker-tap 175ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-triangle-shimmer {
+  animation: triangle-shimmer 260ms ease-out forwards;
+}
+
+.anim-tambourine-shake {
+  animation: tambourine-shake 200ms ease-out forwards;
+}
+
+.anim-sparkle-pop {
+  animation: sparkle-pop 300ms ease-out forwards;
+}
+
+.anim-bar-flash {
+  animation: bar-flash 200ms ease-out forwards;
+}
+
+.anim-key-press {
+  animation: key-press 175ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-string-vibrate {
+  animation: string-vibrate 220ms ease-out forwards;
+}
+
+.anim-sweep-right {
+  animation: sweep-right 190ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-sweep-left {
+  animation: sweep-left 190ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-strum-down {
+  animation: strum-down 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-strum-up {
+  animation: strum-up 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-bow-push {
+  animation: bow-push 220ms ease-in-out forwards;
+}
+
+.anim-bow-pull {
+  animation: bow-pull 220ms ease-in-out forwards;
+}
+
+.anim-wind-tilt-a {
+  animation: wind-tilt-a 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-wind-tilt-b {
+  animation: wind-tilt-b 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-note-puff {
+  animation: note-puff 380ms ease-out forwards;
+}
+
+.anim-head-bob {
+  animation: head-bob 180ms ease-out forwards;
 }
 
 .sheet-scrollbar::-webkit-scrollbar {
-  height: 10px;
+  height: 8px;
 }
 
 .sheet-scrollbar::-webkit-scrollbar-track {
-  background: #fef3c7;
+  background: #f1f5f9;
   border-radius: 9999px;
 }
 
 .sheet-scrollbar::-webkit-scrollbar-thumb {
-  background: #f59e0b;
+  background: #cbd5e1;
   border-radius: 9999px;
-  border: 2px solid #fef3c7;
+  border: 2px solid #f1f5f9;
 }
 
 .sheet-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #d97706;
+  background: #94a3b8;
 }

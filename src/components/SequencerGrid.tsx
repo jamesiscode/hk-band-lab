@@ -1,12 +1,7 @@
 import { useEffect, useRef } from 'react';
+import { Play, Plus, Square } from 'lucide-react';
 import { I18N } from '../data/i18n';
-import { HK_INSTRUMENTS } from '../data/instruments';
-import type {
-  BandSong,
-  InstrumentDef,
-  InstrumentId,
-  Locale,
-} from '../types/band';
+import type { BandSong, InstrumentDef, Locale } from '../types/band';
 import {
   getScaleNotes,
   getScaleSolfege,
@@ -20,20 +15,11 @@ interface SequencerGridProps {
   instrument: InstrumentDef;
   isPlaying: boolean;
   currentStep: number;
+  maxBars: number;
+  onTogglePlay: () => void;
   onToggleCell: (stepIndex: number, rowIndex: number) => void;
-  onSelectInstrument: (instrumentId: InstrumentId) => void;
+  onAddBar: () => void;
 }
-
-const ROW_BADGE_CLASSES = [
-  'bg-rose-100 text-rose-800 border-rose-200',
-  'bg-orange-100 text-orange-800 border-orange-200',
-  'bg-amber-100 text-amber-800 border-amber-200',
-  'bg-lime-100 text-lime-800 border-lime-200',
-  'bg-emerald-100 text-emerald-800 border-emerald-200',
-  'bg-sky-100 text-sky-800 border-sky-200',
-  'bg-indigo-100 text-indigo-800 border-indigo-200',
-  'bg-purple-100 text-purple-800 border-purple-200',
-];
 
 export function SequencerGrid({
   locale,
@@ -41,8 +27,10 @@ export function SequencerGrid({
   instrument,
   isPlaying,
   currentStep,
+  maxBars,
+  onTogglePlay,
   onToggleCell,
-  onSelectInstrument,
+  onAddBar,
 }: SequencerGridProps) {
   const copy = I18N[locale];
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -56,9 +44,8 @@ export function SequencerGrid({
   const scaleSolfege = getScaleSolfege(song.scale);
   const rowCount = instrument.isPercussion ? 3 : 8;
 
-  const enabledTracks = HK_INSTRUMENTS.filter(
-    (item) => song.tracks[item.id].enabled
-  );
+  const colWidthPx = instrument.isPercussion ? 48 : 44;
+  const stickyOffsetPx = instrument.isPercussion ? 96 : 76;
 
   // Smoothly auto-scroll ONLY the horizontal sheet container during playback
   useEffect(() => {
@@ -66,276 +53,214 @@ export function SequencerGrid({
     const container = scrollContainerRef.current;
     if (!container) return;
 
-    const stickyOffset = 152;
-    const stepColWidth = 48;
-    const playheadCenter = stickyOffset + currentStep * stepColWidth + stepColWidth / 2;
-    const visibleWidth = container.clientWidth - stickyOffset;
+    const playheadCenter =
+      stickyOffsetPx + currentStep * colWidthPx + colWidthPx / 2;
+    const visibleWidth = container.clientWidth - stickyOffsetPx;
     if (visibleWidth <= 0) return;
 
     const currentScroll = container.scrollLeft;
-    const relativeX = playheadCenter - stickyOffset - currentScroll;
+    const relativeX = playheadCenter - stickyOffsetPx - currentScroll;
 
-    if (relativeX > visibleWidth * 0.72 || relativeX < 16) {
+    if (relativeX > visibleWidth * 0.72 || relativeX < 12) {
       const targetLeft = Math.max(
         0,
-        currentStep * stepColWidth - visibleWidth * 0.35
+        currentStep * colWidthPx - visibleWidth * 0.35
       );
       container.scrollTo({ left: targetLeft, behavior: 'smooth' });
     }
-  }, [currentStep, isPlaying]);
+  }, [currentStep, isPlaying, colWidthPx, stickyOffsetPx]);
 
   const stepIndices = Array.from({ length: totalSteps }, (_, idx) => idx);
   const barIndices = Array.from({ length: song.bars }, (_, idx) => idx);
   const rowIndices = Array.from({ length: rowCount }, (_, idx) => idx);
 
   return (
-    <div className="space-y-3">
-      {/* Compact Full-Band Overview Bar */}
-      {enabledTracks.length > 0 && (
-        <div className="rounded-2xl border border-amber-200/80 bg-white/90 p-3 shadow-xs">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold uppercase tracking-wide text-slate-600">
-              {copy.fullBandOverview}
-            </span>
-            <span className="text-[11px] font-bold text-slate-500">
-              {song.bars} {copy.bars} · {song.timeSignature} · {totalSteps}{' '}
-              steps
-            </span>
-          </div>
-          <div className="space-y-1.5">
-            {enabledTracks.map((item) => {
-              const itemTrack = song.tracks[item.id];
-              const isSelected = item.id === instrument.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectInstrument(item.id)}
-                  className={`flex w-full items-center gap-2 rounded-xl px-2 py-1 text-left transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-amber-50 ring-2 ring-amber-300'
-                      : 'hover:bg-slate-50'
+    <div className="rounded-3xl border border-slate-200/70 bg-white px-3 py-3 shadow-xs sm:px-5 sm:py-4">
+      <div className="flex items-center gap-3 sm:gap-5">
+        {/* Iconic Rhythm-Style Circular Play / Stop Button */}
+        <button
+          type="button"
+          onClick={onTogglePlay}
+          aria-label={isPlaying ? copy.stop : copy.play}
+          className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-white shadow-md transition-all hover:scale-105 active:scale-95 sm:h-16 sm:w-16 cursor-pointer ${
+            isPlaying
+              ? 'bg-slate-800 hover:bg-slate-900'
+              : 'bg-sky-500 hover:bg-sky-600'
+          }`}
+        >
+          {isPlaying ? (
+            <Square className="h-5 w-5 fill-current sm:h-6 sm:w-6" />
+          ) : (
+            <Play className="ml-0.5 h-6 w-6 fill-current sm:h-7 sm:w-7" />
+          )}
+        </button>
+
+        {/* Scrollable Flat Circular-Dot Sheet */}
+        <div
+          ref={scrollContainerRef}
+          className="sheet-scrollbar flex-1 overflow-x-auto pb-1"
+        >
+          <div className="inline-flex items-stretch">
+            <div className="inline-block align-top">
+              {/* Subtle Bar Divider Header */}
+              <div className="flex items-center">
+                <div
+                  className={`sticky left-0 z-20 shrink-0 bg-white pr-2 ${
+                    instrument.isPercussion ? 'w-20 sm:w-24' : 'w-16 sm:w-20'
                   }`}
-                >
-                  <span
-                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${item.bgClass}`}
-                  />
-                  <span className="w-28 shrink-0 truncate text-xs font-bold text-slate-700">
-                    {locale === 'zh' ? item.nameZh : item.nameEn}
-                  </span>
-                  <div
-                    className="grid flex-1 gap-0.5"
-                    style={{
-                      gridTemplateColumns: `repeat(${totalSteps}, minmax(0, 1fr))`,
-                    }}
-                  >
-                    {stepIndices.map((s) => {
-                      const active = (itemTrack.pattern[s]?.length ?? 0) > 0;
-                      const isPlayhead = isPlaying && currentStep === s;
-                      const isBarStart = s > 0 && s % stepsPerBar === 0;
-                      return (
-                        <div
-                          key={s}
-                          className={`h-3 rounded-[3px] transition-colors ${
-                            isBarStart ? 'ml-0.5' : ''
-                          } ${
-                            isPlayhead
-                              ? 'ring-2 ring-slate-900'
-                              : ''
-                          } ${
-                            active
-                              ? item.bgClass
-                              : 'bg-slate-100'
-                          }`}
-                        />
-                      );
-                    })}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Horizontally Scrollable Multi-Bar Interactive Music Sheet */}
-      <div
-        ref={scrollContainerRef}
-        className="sheet-scrollbar relative overflow-x-auto rounded-2xl border-2 border-amber-200 bg-white shadow-md"
-      >
-        <div className="inline-block min-w-full align-top">
-          {/* Bar Header Row */}
-          <div className="flex border-b border-amber-200 bg-amber-50/90">
-            <div className="sticky left-0 z-20 flex w-36 sm:w-40 shrink-0 items-center justify-between border-r-2 border-amber-200 bg-amber-100/95 px-3 py-2">
-              <span className="text-xs font-extrabold text-amber-950">
-                {locale === 'zh' ? instrument.nameZh : instrument.nameEn}
-              </span>
-            </div>
-            <div className="flex">
-              {barIndices.map((barIdx) => (
-                <div
-                  key={barIdx}
-                  style={{ width: `${stepsPerBar * 48}px` }}
-                  className={`flex items-center justify-between px-3 py-1.5 text-xs font-extrabold text-amber-900 ${
-                    barIdx > 0 ? 'border-l-2 border-amber-400' : ''
-                  } ${barIdx % 2 === 1 ? 'bg-amber-100/50' : ''}`}
-                >
-                  <span>
-                    {copy.barLabel} {barIdx + 1}
-                  </span>
-                  <span className="text-[11px] font-bold text-amber-700/80">
-                    {song.timeSignature}
-                  </span>
+                />
+                <div className="flex">
+                  {barIndices.map((barIdx) => (
+                    <div
+                      key={barIdx}
+                      style={{ width: `${stepsPerBar * colWidthPx}px` }}
+                      className={`px-2 pb-1 text-[11px] font-bold text-slate-400 ${
+                        barIdx > 0 ? 'border-l border-slate-200/90' : ''
+                      }`}
+                    >
+                      {copy.barLabel} {barIdx + 1}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </div>
+              </div>
 
-          {/* Step / Beat Subheader Row */}
-          <div className="flex border-b border-slate-200 bg-slate-50/90">
-            <div className="sticky left-0 z-20 flex w-36 sm:w-40 shrink-0 items-center border-r-2 border-amber-200 bg-slate-100/95 px-3 py-1 text-[11px] font-bold text-slate-500">
-              {instrument.isPercussion
-                ? locale === 'zh'
-                  ? '敲擊聲部'
-                  : 'Drum Voices'
-                : copy.scales[song.scale]}
-            </div>
-            <div className="flex">
-              {stepIndices.map((stepIdx) => {
-                const stepInBar = stepIdx % stepsPerBar;
-                const isBarStart = stepIdx > 0 && stepInBar === 0;
-                const isBeatStart = stepInBar % beatGroupSize === 0;
-                const beatNumber = Math.floor(stepInBar / beatGroupSize) + 1;
-                const isPlayhead = isPlaying && currentStep === stepIdx;
+              {/* Dot Rows */}
+              <div>
+                {rowIndices.map((rowIdx) => {
+                  const drumLabel = instrument.drumRows?.[rowIdx];
+                  const noteName = scaleNotes[rowIdx];
+                  const solfegeName = scaleSolfege[rowIdx];
 
-                return (
-                  <div
-                    key={stepIdx}
-                    className={`flex w-12 shrink-0 items-center justify-center py-1 text-[11px] font-extrabold transition-colors ${
-                      isBarStart ? 'border-l-2 border-amber-400' : 'border-l border-slate-100'
-                    } ${
-                      isPlayhead
-                        ? 'bg-amber-300 text-slate-950'
-                        : isBeatStart
-                          ? 'text-slate-700'
-                          : 'text-slate-400'
-                    }`}
-                  >
-                    {isBeatStart ? beatNumber : '·'}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Note / Percussion Grid Rows */}
-          <div>
-            {rowIndices.map((rowIdx) => {
-              const drumLabel = instrument.drumRows?.[rowIdx];
-              const noteName = scaleNotes[rowIdx];
-              const solfegeName = scaleSolfege[rowIdx];
-              const badgeStyle =
-                ROW_BADGE_CLASSES[rowIdx % ROW_BADGE_CLASSES.length];
-
-              return (
-                <div
-                  key={rowIdx}
-                  className="flex border-b border-slate-100 last:border-b-0"
-                >
-                  {/* Sticky Left Row Label */}
-                  <div className="sticky left-0 z-20 flex w-36 sm:w-40 shrink-0 items-center justify-between gap-2 border-r-2 border-amber-200 bg-white/98 px-3 py-1.5 backdrop-blur-xs">
-                    {instrument.isPercussion && drumLabel ? (
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-extrabold text-slate-800">
-                          {locale === 'zh'
-                            ? drumLabel.labelZh
-                            : drumLabel.labelEn}
-                        </div>
-                        <div className="truncate text-[10px] font-semibold text-slate-400">
-                          {locale === 'zh'
-                            ? drumLabel.labelEn
-                            : drumLabel.labelZh}
-                        </div>
+                  return (
+                    <div key={rowIdx} className="flex items-center">
+                      {/* Sticky Left Row Label */}
+                      <div
+                        className={`sticky left-0 z-20 flex shrink-0 items-center bg-white/95 pr-2 backdrop-blur-xs ${
+                          instrument.isPercussion
+                            ? 'h-11 sm:h-12 w-20 sm:w-24'
+                            : 'h-8 sm:h-9 w-16 sm:w-20 justify-between'
+                        }`}
+                      >
+                        {instrument.isPercussion && drumLabel ? (
+                          <span className="truncate text-xs font-bold text-slate-500">
+                            {locale === 'zh'
+                              ? drumLabel.labelZh
+                              : drumLabel.labelEn}
+                          </span>
+                        ) : (
+                          <>
+                            <span className="text-[11px] font-bold text-slate-400">
+                              {solfegeName}
+                            </span>
+                            <span className="text-[11px] font-extrabold text-slate-600">
+                              {noteName}
+                            </span>
+                          </>
+                        )}
                       </div>
-                    ) : (
-                      <>
-                        <span
-                          className={`inline-flex min-w-[38px] items-center justify-center rounded-lg border px-1.5 py-0.5 text-xs font-extrabold ${badgeStyle}`}
-                        >
-                          {solfegeName}
-                        </span>
-                        <span className="text-xs font-extrabold text-slate-700">
-                          {noteName}
-                        </span>
-                      </>
-                    )}
-                  </div>
 
-                  {/* Step Cells */}
-                  <div className="flex">
-                    {stepIndices.map((stepIdx) => {
-                      const stepInBar = stepIdx % stepsPerBar;
-                      const isBarStart = stepIdx > 0 && stepInBar === 0;
-                      const beatGroup = Math.floor(stepInBar / beatGroupSize);
-                      const isEvenBeatGroup = beatGroup % 2 === 0;
-                      const isCellActive = Boolean(
-                        track.pattern[stepIdx]?.includes(rowIdx)
-                      );
-                      const isPlayhead = isPlaying && currentStep === stepIdx;
+                      {/* Step Dot Cells */}
+                      <div className="flex">
+                        {stepIndices.map((stepIdx) => {
+                          const stepInBar = stepIdx % stepsPerBar;
+                          const isBarStart = stepIdx > 0 && stepInBar === 0;
+                          const beatGroup = Math.floor(stepInBar / beatGroupSize);
+                          const isEvenBeatGroup = beatGroup % 2 === 0;
+                          const isCellActive = Boolean(
+                            track.pattern[stepIdx]?.includes(rowIdx)
+                          );
+                          const isPlayhead = isPlaying && currentStep === stepIdx;
 
-                      return (
-                        <div
-                          key={stepIdx}
-                          className={`flex w-12 shrink-0 items-center justify-center p-1 transition-colors ${
-                            isBarStart
-                              ? 'border-l-2 border-amber-400'
-                              : 'border-l border-slate-100'
-                          } ${
-                            isPlayhead
-                              ? 'bg-amber-100/90'
-                              : isEvenBeatGroup
-                                ? 'bg-white'
-                                : 'bg-slate-50/80'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => onToggleCell(stepIdx, rowIdx)}
-                            aria-pressed={isCellActive}
-                            aria-label={`${
-                              locale === 'zh'
-                                ? instrument.nameZh
-                                : instrument.nameEn
-                            } ${copy.barLabel} ${
-                              Math.floor(stepIdx / stepsPerBar) + 1
-                            } step ${stepInBar + 1} ${
-                              instrument.isPercussion
-                                ? drumLabel?.labelEn ?? ''
-                                : noteName
-                            }`}
-                            className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-all cursor-pointer active:scale-90 ${
-                              isCellActive
-                                ? `${instrument.bgClass} border-transparent text-white shadow-sm ${
-                                    isPlayhead ? 'scale-105 ring-2 ring-amber-300' : ''
-                                  }`
-                                : `border-slate-200 bg-white/90 hover:border-amber-300 hover:bg-amber-50 ${
-                                    isPlayhead ? 'border-amber-400 bg-amber-50/80' : ''
-                                  }`
-                            }`}
-                          >
-                            {isCellActive ? (
-                              <span className="h-2.5 w-2.5 rounded-full bg-white/95 shadow-xs" />
-                            ) : (
-                              <span className="h-1.5 w-1.5 rounded-full bg-slate-200" />
-                            )}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
+                          return (
+                            <div
+                              key={stepIdx}
+                              style={{ width: `${colWidthPx}px` }}
+                              className={`flex shrink-0 items-center justify-center transition-colors ${
+                                instrument.isPercussion
+                                  ? 'h-11 sm:h-12'
+                                  : 'h-8 sm:h-9'
+                              } ${
+                                isBarStart ? 'border-l border-slate-200/90' : ''
+                              } ${
+                                isPlayhead
+                                  ? 'bg-sky-50/90'
+                                  : isEvenBeatGroup
+                                    ? 'bg-transparent'
+                                    : 'bg-slate-50/80'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => onToggleCell(stepIdx, rowIdx)}
+                                aria-pressed={isCellActive}
+                                aria-label={`${
+                                  locale === 'zh'
+                                    ? instrument.nameZh
+                                    : instrument.nameEn
+                                } ${copy.barLabel} ${
+                                  Math.floor(stepIdx / stepsPerBar) + 1
+                                } step ${stepInBar + 1} ${
+                                  instrument.isPercussion
+                                    ? drumLabel?.labelEn ?? ''
+                                    : noteName
+                                }`}
+                                className="group flex h-full w-full items-center justify-center cursor-pointer focus:outline-none"
+                              >
+                                <span
+                                  className={`rounded-full transition-all duration-150 ${
+                                    isCellActive
+                                      ? instrument.isPercussion
+                                        ? `h-7 w-7 sm:h-8 sm:w-8 ${
+                                            isPlayhead ? 'scale-110' : 'group-hover:scale-105'
+                                          }`
+                                        : `h-6 w-6 sm:h-7 sm:w-7 ${
+                                            isPlayhead ? 'scale-110' : 'group-hover:scale-105'
+                                          }`
+                                      : instrument.isPercussion
+                                        ? `h-4 w-4 ${
+                                            isPlayhead
+                                              ? 'bg-sky-200 scale-110'
+                                              : 'bg-slate-200/85 group-hover:bg-slate-300 group-hover:scale-110'
+                                          }`
+                                        : `h-3.5 w-3.5 ${
+                                            isPlayhead
+                                              ? 'bg-sky-200 scale-110'
+                                              : 'bg-slate-200/85 group-hover:bg-slate-300 group-hover:scale-110'
+                                          }`
+                                  }`}
+                                  style={
+                                    isCellActive
+                                      ? {
+                                          backgroundColor: instrument.color,
+                                          boxShadow: isPlayhead
+                                            ? `0 0 0 4px ${instrument.color}33`
+                                            : undefined,
+                                        }
+                                      : undefined
+                                  }
+                                />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Compact + Bar Pill at Far Right Edge */}
+            <button
+              type="button"
+              onClick={onAddBar}
+              disabled={song.bars >= maxBars}
+              title={song.bars >= maxBars ? copy.maxReached : copy.addBar}
+              aria-label={copy.addBar}
+              className="ml-2 mt-5 flex w-10 shrink-0 items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 text-slate-400 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-600 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+            >
+              <Plus className="h-5 w-5" />
+            </button>
           </div>
         </div>
       </div>
