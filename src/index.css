@@ -3,5 +3,78 @@
 @layer base {
   body {
     font-family: "Nunito", "Noto Sans TC", sans-serif;
+    background-color: #fffbeb;
+    color: #0f172a;
   }
+}
+
+@keyframes band-bounce {
+  0% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+  30% {
+    transform: translateY(-9px) scale(1.06, 0.96) rotate(-3deg);
+  }
+  65% {
+    transform: translateY(-4px) scale(0.98, 1.04) rotate(3deg);
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes note-sparkle {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.7);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.85);
+  }
+}
+
+@keyframes lantern-sway {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+
+.animate-band-bounce {
+  animation: band-bounce 0.34s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-note-sparkle {
+  animation: note-sparkle 0.55s ease-out infinite;
+}
+
+.animate-lantern-sway {
+  animation: lantern-sway 3.6s ease-in-out infinite;
+}
+
+.sheet-scrollbar::-webkit-scrollbar {
+  height: 10px;
+}
+
+.sheet-scrollbar::-webkit-scrollbar-track {
+  background: #fef3c7;
+  border-radius: 9999px;
+}
+
+.sheet-scrollbar::-webkit-scrollbar-thumb {
+  background: #f59e0b;
+  border-radius: 9999px;
+  border: 2px solid #fef3c7;
+}
+
+.sheet-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #d97706;
 }
