@@ -654,7 +654,7 @@ export class DuoAudioEngine {
   private drum!: Tone.MembraneSynth;
   private rim!: Tone.Synth;
   private bowl!: Tone.PolySynth;
-  private chime!: Tone.FMSynth;
+  private chime!: Tone.PolySynth;
 
   private init(): void {
     if (this.ready) return;
@@ -671,7 +671,7 @@ export class DuoAudioEngine {
       oscillator: { type: 'sine' },
       envelope: { attack: 0.005, decay: 0.42, sustain: 0, release: 0.2, attackCurve: 'sine', decayCurve: 'exponential' },
     }).connect(drumLp);
-    this.drum.volume.value = 2;
+    this.drum.volume.value = -4;
 
     // Teak Rim: mellow hollow clave "tok", 640Hz -> 380Hz
     const rimLp = new Tone.Filter(1800, 'lowpass').connect(master);
@@ -679,7 +679,7 @@ export class DuoAudioEngine {
       oscillator: { type: 'sine' },
       envelope: { attack: 0.002, decay: 0.11, sustain: 0, release: 0.05 },
     }).connect(rimLp);
-    this.rim.volume.value = -3;
+    this.rim.volume.value = -6;
 
     // Singing Bowl: C4 chord resonance (261/523/784Hz), smooth swell, long decay
     const bowlLp = new Tone.Filter(2600, 'lowpass').connect(reverb);
@@ -688,20 +688,16 @@ export class DuoAudioEngine {
       oscillator: { type: 'sine' },
       envelope: { attack: 0.07, decay: 1.2, sustain: 0.25, release: 2.6 },
     }).connect(bowlLp);
-    this.bowl.volume.value = -9;
+    this.bowl.volume.value = -15;
 
-    // Chime Bell: delicate high celeste raindrop
-    const chimeLp = new Tone.Filter(5200, 'lowpass').connect(reverb);
+    // Chime Bell: bright, warm celeste/glockenspiel polyphonic bell
+    const chimeLp = new Tone.Filter(6000, 'lowpass').connect(reverb);
     chimeLp.connect(master);
-    this.chime = new Tone.FMSynth({
-      harmonicity: 3.01,
-      modulationIndex: 1.4,
-      oscillator: { type: 'sine' },
-      modulation: { type: 'sine' },
-      envelope: { attack: 0.002, decay: 0.9, sustain: 0, release: 0.8 },
-      modulationEnvelope: { attack: 0.002, decay: 0.3, sustain: 0, release: 0.3 },
+    this.chime = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'triangle' },
+      envelope: { attack: 0.002, decay: 0.45, sustain: 0.05, release: 0.3 },
     }).connect(chimeLp);
-    this.chime.volume.value = -14;
+    this.chime.volume.value = 0;
 
     this.nodes.push(drumLp, rimLp, bowlLp, chimeLp, this.drum, this.rim, this.bowl, this.chime);
     this.ready = true;
@@ -730,8 +726,9 @@ export class DuoAudioEngine {
     } else if (row === 2) {
       this.bowl.triggerAttackRelease([261.63, 523.25, 784.88], 1.6, t, 0.6);
     } else {
-      const note = (step !== undefined && this.duoMelody?.[step]) || 784;
-      this.chime.triggerAttackRelease(note, 0.6, t, 0.7);
+      const rawNote = step !== undefined ? this.duoMelody?.[step] : null;
+      const note = rawNote ? transposeNoteOctave(rawNote, 1) : 784;
+      this.chime.triggerAttackRelease(note, 0.5, t, 0.85);
     }
   }
 
@@ -748,6 +745,7 @@ export class DuoAudioEngine {
     await this.unlock();
     this.stop();
     const transport = Tone.getTransport();
+    transport.cancel();
     this.playing = true;
     this.step = 0;
     transport.bpm.value = bpmRef.current;
@@ -781,8 +779,13 @@ export class DuoAudioEngine {
       this.eventId = null;
     }
     transport.stop();
+    transport.cancel();
     transport.position = 0;
     Tone.getDraw().cancel();
+    if (this.ready) {
+      this.bowl.releaseAll();
+      this.chime.releaseAll();
+    }
   }
 }
 
