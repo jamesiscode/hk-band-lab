@@ -130,6 +130,13 @@ export function BandStudioShell() {
     if (isPlaying || duoPlaying) announceBadges(recordBadgeEvent({ type: 'play' }));
   }, [isPlaying, duoPlaying, announceBadges]);
 
+  // Single atomic writer for the duo pattern: keeps the audio engine's ref and
+  // React state in lockstep so no effect can leave a stale pattern behind.
+  const applyDuoPattern = useCallback((next: boolean[][]) => {
+    duoPatternRef.current = next;
+    setDuoPattern(next);
+  }, []);
+
   const handleSelectPreset = async (p: MusicPreset) => {
     duoAudio.stop();
     bandAudio.stop();
@@ -143,9 +150,8 @@ export function BandStudioShell() {
     setJukeboxOpen(false);
 
     const nextDuo = p.duoPattern.map((r) => [...r]);
-    duoPatternRef.current = nextDuo;
     duoBpmRef.current = p.defaultBpm;
-    setDuoPattern(nextDuo);
+    applyDuoPattern(nextDuo);
     setDuoBpm(p.defaultBpm);
 
     const stepsPerBar = TIME_SIGNATURES[p.timeSignature].stepsPerBar;
@@ -297,8 +303,8 @@ export function BandStudioShell() {
       void duoAudio.preview(row);
       bumpDuoRows([row]);
     }
-    setDuoPattern((prev) =>
-      prev.map((r, ri) =>
+    applyDuoPattern(
+      duoPatternRef.current.map((r, ri) =>
         ri === row ? r.map((v, si) => (si === step ? !v : v)) : r
       )
     );
