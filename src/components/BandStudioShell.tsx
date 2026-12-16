@@ -150,6 +150,7 @@ export function BandStudioShell() {
     setJukeboxOpen(false);
 
     const nextDuo = p.duoPattern.map((r) => [...r]);
+    duoAudio.setMelody(p.melody ?? null);
     duoBpmRef.current = p.defaultBpm;
     applyDuoPattern(nextDuo);
     setDuoBpm(p.defaultBpm);
@@ -300,7 +301,7 @@ export function BandStudioShell() {
   const handleDuoToggleCell = (row: number, step: number) => {
     const turningOn = !duoPattern[row][step];
     if (turningOn) {
-      void duoAudio.preview(row);
+      void duoAudio.preview(row, step);
       bumpDuoRows([row]);
     }
     applyDuoPattern(

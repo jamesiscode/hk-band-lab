@@ -15,6 +15,8 @@ export interface MusicPreset {
   recommendedStage: StageId;
   /** [4][16]: Row 0 Drum, Row 1 Rim, Row 2 Bowl, Row 3 Bell */
   duoPattern: boolean[][];
+  /** 16-step transcribed melody: note name (e.g. 'C4') per step, null = rest */
+  melody?: (string | null)[];
   /** Per-instrument 16-step on/off patterns for full band mode */
   fullBandPattern?: Record<string, boolean[]>;
   description?: { en: string; zh: string };
@@ -35,6 +37,13 @@ const duo = (drum: number[], rim: number[], bowl: number[], bell: number[]): boo
   steps(bell),
 ];
 
+/** Parse a 16-step melody string; '.' or '-' = rest. Padded/truncated to 16. */
+const mel = (str: string): (string | null)[] => {
+  const t = str.trim().split(/\s+/).map((n) => (n === '.' || n === '-' ? null : n));
+  while (t.length < 16) t.push(null);
+  return t.slice(0, 16);
+};
+
 // Reusable rhythmic feels
 const WALTZ_LIKE = duo([0, 8], [4, 12], [0], [0, 2, 4, 6, 8, 10, 12, 14]);
 
@@ -50,17 +59,44 @@ interface Spec {
   pat: boolean[][];
 }
 
-const classic = (s: Spec): MusicPreset => ({
-  id: s.id,
-  title: { en: s.en, zh: s.zh },
-  type: 'classic',
-  category: s.category,
-  timeSignature: s.ts as MusicPreset['timeSignature'],
-  scale: s.scale,
-  defaultBpm: s.bpm,
-  recommendedStage: s.stage,
-  duoPattern: s.pat,
-});
+/** Transcribed 16-step melodies for the classic songs (keyed by preset id). */
+const MELODIES: Record<string, (string | null)[]> = {
+  twinkle_star: mel('C4 C4 G4 G4 A4 A4 G4 . F4 F4 E4 E4 D4 D4 C4 .'),
+  two_tigers: mel('C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4 . E4 F4 G4 .'),
+  ode_to_joy: mel('E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4 . D4 D4'),
+  falling_rain: mel('A4 . G4 . E4 . D4 . E4 . G4 . A4 . A4 .'),
+  jasmine_flower: mel('E4 . E4 G4 A4 . C5 . A4 . G4 . E4 . D4 .'),
+  moonlight: mel('G4 G4 E4 G4 A4 . G4 . E4 E4 D4 E4 C4 . . .'),
+  purple_bamboo: mel('E4 G4 A4 G4 E4 G4 D4 . E4 D4 C4 D4 E4 G4 A4 .'),
+  pai_pai_cho: mel('G4 E4 G4 E4 G4 A4 G4 . E4 G4 A4 G4 E4 D4 C4 .'),
+  flower_drum: mel('E4 E4 G4 E4 D4 C4 D4 . E4 G4 A4 G4 E4 D4 C4 .'),
+  kangding: mel('G4 . G4 A4 G4 E4 G4 . E4 D4 C4 D4 E4 . . .'),
+  plum_blossom: mel('E4 G4 E4 G4 A4 C5 A4 G4 E4 G4 E4 D4 C4 . . .'),
+  london_bridge: mel('G4 A4 G4 F4 E4 F4 G4 . D4 E4 F4 . E4 F4 G4 .'),
+  mary_lamb: mel('E4 D4 C4 D4 E4 E4 E4 . D4 D4 D4 . E4 G4 G4 .'),
+  jingle_bells: mel('E4 E4 E4 . E4 E4 E4 . E4 G4 C4 D4 E4 . . .'),
+  row_boat: mel('C4 . C4 . C4 D4 E4 . E4 D4 E4 F4 G4 . . .'),
+  auld_lang_syne: mel('G4 C5 . C5 C5 B4 C5 B4 A4 . A4 . G4 . . .'),
+};
+
+const classic = (s: Spec): MusicPreset => {
+  const melody = MELODIES[s.id];
+  const pat = s.pat.map((r) => [...r]);
+  // Duo Row 3 (chime) plays exactly the melody steps.
+  if (melody) pat[3] = melody.map((n) => n !== null);
+  return {
+    id: s.id,
+    title: { en: s.en, zh: s.zh },
+    type: 'classic',
+    category: s.category,
+    timeSignature: s.ts as MusicPreset['timeSignature'],
+    scale: s.scale,
+    defaultBpm: s.bpm,
+    recommendedStage: s.stage,
+    duoPattern: pat,
+    melody,
+  };
+};
 
 const CLASSICS: Spec[] = [
   { id: 'falling_rain', en: 'Raining Heavily', zh: '落雨大', category: 'cantonese', ts: '2/4', scale: 'pentatonic', bpm: 96, stage: 'nightmarket', pat: duo([0, 4, 8, 12], [2, 6, 10, 14], [0], [0, 2, 4, 6, 8, 10, 12]) },
@@ -157,8 +193,27 @@ export const MUSIC_PRESETS: MusicPreset[] = [
 export const CLASSIC_PRESETS = MUSIC_PRESETS.filter((p) => p.type === 'classic');
 export const CREATIVE_LAB_PRESETS = MUSIC_PRESETS.filter((p) => p.type === 'creative_lab');
 
-const MELODY_CONTOUR = [4, 3, 2, 3, 4, 4, 3, 3, 2, 2, 4, 5, 4, 2, 1, 2];
 const BASS_ROWS = [7, 7, 5, 7];
+const PERCUSSION: InstrumentId[] = ['chinese_drum', 'woodblock', 'triangle_tambourine'];
+
+/** Map a note name (e.g. 'A4') to the nearest row in the given scale. */
+function noteToRow(note: string, scale: ScaleId): number {
+  const midi = (n: string): number => {
+    const m = /^([A-G])([#b]?)(-?\d+)$/.exec(n);
+    if (!m) return 60;
+    const base: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+    return (Number(m[3]) + 1) * 12 + base[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+  };
+  const rows = scale === 'pentatonic'
+    ? ['E5', 'D5', 'C5', 'A4', 'G4', 'E4', 'D4', 'C4']
+    : ['C5', 'B4', 'A4', 'G4', 'F4', 'E4', 'D4', 'C4'];
+  const target = midi(note);
+  let best = 0;
+  rows.forEach((r, i) => {
+    if (Math.abs(midi(r) - target) < Math.abs(midi(rows[best]) - target)) best = i;
+  });
+  return best;
+}
 
 /** Convert a preset into per-track note patterns usable by BandSong (step -> pitch rows). */
 export function buildTrackPatterns(
@@ -166,19 +221,30 @@ export function buildTrackPatterns(
   stepsPerBar: number,
   bars: number
 ): Partial<Record<InstrumentId, Record<number, number[]>>> {
-  const full = preset.fullBandPattern ?? deriveFullBand(preset.duoPattern, ['chinese_drum', 'woodblock', 'xylophone', 'guzheng']);
+  const melody = preset.melody;
+  const melodyInst: InstrumentId[] = preset.scale === 'pentatonic' && preset.category !== 'western'
+    ? ['dizi', 'guzheng']
+    : ['xylophone', 'recorder'];
+  const full = preset.fullBandPattern
+    ?? deriveFullBand(preset.duoPattern, ['chinese_drum', 'woodblock', ...(melody ? melodyInst : ['xylophone', 'guzheng'] as InstrumentId[])]);
   const total = stepsPerBar * bars;
   const result: Partial<Record<InstrumentId, Record<number, number[]>>> = {};
   for (const [id, row] of Object.entries(full)) {
     const pattern: Record<number, number[]> = {};
+    const isMelodic = !PERCUSSION.includes(id as InstrumentId) && id !== 'guitar_bass';
     let hit = 0;
     for (let s = 0; s < total; s++) {
+      if (melody && isMelodic) {
+        const note = melody[s % 16];
+        if (note) pattern[s] = [noteToRow(note, preset.scale)];
+        continue;
+      }
       if (!row[s % 16]) continue;
       let r: number;
       if (id === 'chinese_drum' || id === 'woodblock') r = hit % 3 === 2 ? 1 : 0;
       else if (id === 'triangle_tambourine') r = 0;
       else if (id === 'guitar_bass') r = BASS_ROWS[hit % BASS_ROWS.length];
-      else r = MELODY_CONTOUR[hit % MELODY_CONTOUR.length];
+      else r = [4, 3, 2, 3, 4, 4, 3, 3, 2, 2, 4, 5, 4, 2, 1, 2][hit % 16];
       pattern[s] = [r];
       hit++;
     }

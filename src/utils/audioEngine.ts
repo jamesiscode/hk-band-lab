@@ -712,7 +712,14 @@ export class DuoAudioEngine {
     this.init();
   }
 
-  private trigger(row: number, time?: number): void {
+  /** Optional per-step chime pitches (e.g. 'C4'); null/undefined steps use the default bell pitch. */
+  private duoMelody: (string | null)[] | null = null;
+
+  public setMelody(melody: (string | null)[] | null): void {
+    this.duoMelody = melody;
+  }
+
+  private trigger(row: number, time?: number, step?: number): void {
     const t = time ?? Tone.now() + 0.002;
     if (row === 0) {
       this.drum.triggerAttackRelease(82.4, 0.5, t, 0.9);
@@ -723,14 +730,14 @@ export class DuoAudioEngine {
     } else if (row === 2) {
       this.bowl.triggerAttackRelease([261.63, 523.25, 784.88], 1.6, t, 0.6);
     } else {
-      const note = 784;
+      const note = (step !== undefined && this.duoMelody?.[step]) || 784;
       this.chime.triggerAttackRelease(note, 0.6, t, 0.7);
     }
   }
 
-  public async preview(row: number): Promise<void> {
+  public async preview(row: number, step?: number): Promise<void> {
     await this.unlock();
-    this.trigger(row);
+    this.trigger(row, undefined, step);
   }
 
   public async start(
@@ -754,7 +761,7 @@ export class DuoAudioEngine {
       const rows: number[] = [];
       for (let r = 0; r < DUO_ROWS; r++) {
         if (patternRef.current[r][s]) {
-          this.trigger(r, time);
+          this.trigger(r, time, s);
           rows.push(r);
         }
       }
