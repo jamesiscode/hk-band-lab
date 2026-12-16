@@ -242,14 +242,11 @@ export const STAGE_THEMES: ReadonlyArray<{
   { id: 'fireworks', src: '/assets/bg-fireworks.webp', en: 'Fireworks', zh: '煙花' },
 ];
 
-interface ArmRegion {
+interface PopSpec {
   row: number;
   icon: string;
-  // percent rect of the character box: [x1, y1, x2, y2]
-  rect: [number, number, number, number];
-  src: string;
-  hitSrc: string;
-  popPos: { left: string; top: string };
+  left: string;
+  top: string;
 }
 
 const DRUM_IDLE = '/assets/lion-drum-idle.webp';
@@ -257,28 +254,18 @@ const DRUM_HIT = '/assets/lion-drum-hit.webp';
 const GONG_IDLE = '/assets/lion-gong-idle.webp';
 const GONG_HIT = '/assets/lion-gong-hit.webp';
 
-const DRUM_ARMS: ArmRegion[] = [
-  { row: 0, icon: '🥁', rect: [28, 55, 72, 72], src: DRUM_IDLE, hitSrc: DRUM_HIT, popPos: { left: '58%', top: '38%' } },
-  { row: 1, icon: '🪵', rect: [56, 18, 86, 55], src: DRUM_IDLE, hitSrc: DRUM_HIT, popPos: { left: '78%', top: '24%' } },
+// Pop-out anchors (percent of each character box)
+const DRUM_POPS: PopSpec[] = [
+  { row: 0, icon: '🥁', left: '66%', top: '40%' }, // above drum center
+  { row: 1, icon: '🪵', left: '84%', top: '52%' }, // over drum rim
 ];
-const GONG_ARMS: ArmRegion[] = [
-  { row: 2, icon: '🔔', rect: [30, 28, 57, 68], src: GONG_IDLE, hitSrc: GONG_HIT, popPos: { left: '30%', top: '24%' } },
-  { row: 3, icon: '✨', rect: [78, 35, 100, 78], src: GONG_IDLE, hitSrc: GONG_HIT, popPos: { left: '88%', top: '22%' } },
+const GONG_POPS: PopSpec[] = [
+  { row: 2, icon: '🔔', left: '20%', top: '26%' }, // over brass bowl
+  { row: 3, icon: '✨', left: '82%', top: '8%' }, // over chime bell
 ];
 
 const FLOOR_SHADOW = 'drop-shadow(0 14px 10px rgba(0,0,0,0.45))';
-const ARM_MS = 170;
-
-function clipRect([x1, y1, x2, y2]: [number, number, number, number]): string {
-  return `polygon(${x1}% ${y1}%, ${x2}% ${y1}%, ${x2}% ${y2}%, ${x1}% ${y2}%)`;
-}
-
-function clipWithHoles(rects: Array<[number, number, number, number]>): string {
-  const holes = rects
-    .map(([x1, y1, x2, y2]) => `${x1}% ${y1}%, ${x2}% ${y1}%, ${x2}% ${y2}%, ${x1}% ${y2}%, ${x1}% ${y1}%`)
-    .join(', ');
-  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${holes})`;
-}
+const HIT_MS = 120;
 
 const fullImg: React.CSSProperties = {
   position: 'absolute',
@@ -291,82 +278,71 @@ const fullImg: React.CSSProperties = {
   pointerEvents: 'none',
 };
 
-/** Stationary character: static idle body + two independently-animated arm layers. */
+/** Full intact sprite, anchored to the floor. Hit = brief sprite swap + squash. */
 function ToyLion({
-  arms,
+  idleSrc,
+  hitSrc,
+  pops,
   hits,
   label,
-  className,
   style,
 }: {
-  arms: ArmRegion[];
+  idleSrc: string;
+  hitSrc: string;
+  pops: PopSpec[];
   hits: number[];
   label: string;
-  className?: string;
   style?: React.CSSProperties;
 }) {
-  const base = arms[0].src;
+  const total = pops.reduce((sum, pop) => sum + (hits[pop.row] ?? 0), 0);
   return (
     <div
       role="img"
       aria-label={label}
-      className={className}
       style={{ position: 'absolute', filter: FLOOR_SHADOW, ...style }}
     >
-      {/* Body + instrument: never moves */}
-      <img
-        src={base}
-        alt=""
-        draggable={false}
-        style={{ ...fullImg, clipPath: clipWithHoles(arms.map((a) => a.rect)) }}
-      />
-      {arms.map((arm) => {
-        const n = hits[arm.row] ?? 0;
+      <div
+        key={`body-${total}`}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          transformOrigin: '50% 100%',
+          animation: total > 0 ? `duo-squash ${HIT_MS}ms ease-out` : undefined,
+        }}
+      >
+        <img src={idleSrc} alt="" draggable={false} style={fullImg} />
+        {/* Hit sprite stays mounted (preloaded); keyed animation flashes it */}
+        <img
+          key={`hit-${total}`}
+          src={hitSrc}
+          alt=""
+          draggable={false}
+          style={{
+            ...fullImg,
+            opacity: 0,
+            animation: total > 0 ? `duo-hit ${HIT_MS}ms steps(1, end)` : undefined,
+          }}
+        />
+      </div>
+      {pops.map((pop) => {
+        const n = hits[pop.row] ?? 0;
+        if (n === 0) return null;
         return (
-          <div key={arm.row}>
-            <img
-              key={`idle-${n}`}
-              src={arm.src}
-              alt=""
-              draggable={false}
-              style={{
-                ...fullImg,
-                clipPath: clipRect(arm.rect),
-                animation: n > 0 ? `duo-arm-idle ${ARM_MS}ms steps(1, end)` : undefined,
-              }}
-            />
-            {n > 0 && (
-              <img
-                key={`hit-${n}`}
-                src={arm.hitSrc}
-                alt=""
-                draggable={false}
-                style={{
-                  ...fullImg,
-                  clipPath: clipRect(arm.rect),
-                  opacity: 0,
-                  animation: `duo-arm-hit ${ARM_MS}ms steps(1, end)`,
-                }}
-              />
-            )}
-            {n > 0 && (
-              <span
-                key={`pop-${n}`}
-                aria-hidden="true"
-                style={{
-                  position: 'absolute',
-                  left: arm.popPos.left,
-                  top: arm.popPos.top,
-                  fontSize: 'clamp(22px, 4vw, 44px)',
-                  lineHeight: 1,
-                  pointerEvents: 'none',
-                  animation: 'duo-pop 250ms ease-out forwards',
-                }}
-              >
-                {arm.icon}
-              </span>
-            )}
-          </div>
+          <span
+            key={`pop-${pop.row}-${n}`}
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              left: pop.left,
+              top: pop.top,
+              fontSize: 'clamp(22px, 4vw, 44px)',
+              lineHeight: 1,
+              pointerEvents: 'none',
+              animation: 'duo-pop 250ms ease-out forwards',
+            }}
+          >
+            {pop.icon}
+          </span>
         );
       })}
     </div>
@@ -381,7 +357,6 @@ interface DuoStageProps {
 }
 
 function DuoStage({ locale, theme, onThemeChange, rowHits }: DuoStageProps) {
-  const current = STAGE_THEMES.find((t) => t.id === theme) ?? STAGE_THEMES[0];
   return (
     <section
       aria-label="Duo stage"
@@ -389,8 +364,8 @@ function DuoStage({ locale, theme, onThemeChange, rowHits }: DuoStageProps) {
     >
       <style>{`
         @keyframes duo-pop { 0% { opacity: 1; transform: translateY(0) scale(1.15); } 100% { opacity: 0; transform: translateY(-34px) scale(1); } }
-        @keyframes duo-arm-hit { 0%, 99.9% { opacity: 1; } 100% { opacity: 0; } }
-        @keyframes duo-arm-idle { 0%, 99.9% { opacity: 0; } 100% { opacity: 1; } }
+        @keyframes duo-hit { 0%, 99.9% { opacity: 1; } 100% { opacity: 0; } }
+        @keyframes duo-squash { 0% { transform: scale(1.03, 0.96); } 100% { transform: scale(1, 1); } }
       `}</style>
       <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-center gap-1.5">
         {STAGE_THEMES.map((t) => (
@@ -410,21 +385,34 @@ function DuoStage({ locale, theme, onThemeChange, rowHits }: DuoStageProps) {
         ))}
       </div>
 
-      <div
-        className="relative mx-auto aspect-video w-full max-w-4xl overflow-hidden rounded-2xl bg-slate-800 bg-cover bg-center shadow-lg"
-        style={{ backgroundImage: `url(${current.src})` }}
-      >
+      <div className="relative isolate mx-auto aspect-video w-full max-w-4xl overflow-hidden rounded-2xl bg-slate-800 shadow-lg">
+        {/* Zero-flicker: all backdrops permanently stacked and preloaded */}
+        {STAGE_THEMES.map((t) => (
+          <img
+            key={t.id}
+            src={t.src}
+            alt=""
+            draggable={false}
+            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
+              t.id === theme ? 'opacity-100 z-1' : 'opacity-0 z-0 pointer-events-none'
+            }`}
+          />
+        ))}
         <ToyLion
-          arms={DRUM_ARMS}
+          idleSrc={DRUM_IDLE}
+          hitSrc={DRUM_HIT}
+          pops={DRUM_POPS}
           hits={rowHits}
           label="Big Lion Drummer"
-          style={{ left: '3%', bottom: '3%', height: '72%', aspectRatio: '611 / 600' }}
+          style={{ left: '3%', bottom: '3%', height: '72%', aspectRatio: '611 / 600', zIndex: 2 }}
         />
         <ToyLion
-          arms={GONG_ARMS}
+          idleSrc={GONG_IDLE}
+          hitSrc={GONG_HIT}
+          pops={GONG_POPS}
           hits={rowHits}
           label="Little Lion Gong Buddy"
-          style={{ right: '2%', bottom: '3%', height: '58%', aspectRatio: '827 / 600' }}
+          style={{ right: '2%', bottom: '3%', height: '58%', aspectRatio: '827 / 600', zIndex: 2 }}
         />
       </div>
     </section>
