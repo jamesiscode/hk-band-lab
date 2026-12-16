@@ -29,6 +29,7 @@ import type {
 } from '../types/band';
 import {
   bandAudio,
+  DUO_STEPS,
   createStarterDuoPattern,
   duoAudio,
 } from '../utils/audioEngine';
@@ -156,7 +157,7 @@ export function BandStudioShell() {
     setDuoBpm(p.defaultBpm);
 
     const stepsPerBar = TIME_SIGNATURES[p.timeSignature].stepsPerBar;
-    const bars = Math.max(1, Math.min(Math.round(16 / stepsPerBar), getMaxBarsForOneMinute(p.defaultBpm, p.timeSignature)));
+    const bars = Math.max(1, Math.min(Math.round(DUO_STEPS / stepsPerBar), getMaxBarsForOneMinute(p.defaultBpm, p.timeSignature)));
     const patterns = buildTrackPatterns(p, stepsPerBar, bars);
     const base = createStarterSong();
     const tracks = { ...base.tracks };
@@ -726,7 +727,7 @@ export function BandStudioShell() {
 
       {mode === 'duo' ? (
         <section className="shrink-0 bg-[#fafaf8] px-3 pb-4 pt-3 sm:px-6">
-          <div className="mx-auto max-w-4xl">
+          <div className="mx-auto max-w-6xl">
             <DuoGrid
               locale={locale}
               pattern={duoPattern}

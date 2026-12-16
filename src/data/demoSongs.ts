@@ -13,23 +13,26 @@ export interface MusicPreset {
   scale: 'pentatonic' | 'major';
   defaultBpm: number;
   recommendedStage: StageId;
-  /** [4][16]: Row 0 Drum, Row 1 Rim, Row 2 Bowl, Row 3 Bell */
+  /** [4][32]: Row 0 Drum, Row 1 Rim, Row 2 Bowl, Row 3 Bell */
   duoPattern: boolean[][];
-  /** 16-step transcribed melody: note name (e.g. 'C4') per step, null = rest */
+  /** 32-step transcribed melody: note name (e.g. 'C4') per step, null = rest */
   melody?: (string | null)[];
-  /** Per-instrument 16-step on/off patterns for full band mode */
+  /** Per-instrument 32-step on/off patterns for full band mode */
   fullBandPattern?: Record<string, boolean[]>;
   description?: { en: string; zh: string };
 }
 
-/** Build a 16-step boolean row from a list of active step indexes. */
+/** Build a 32-step boolean row from a list of active step indexes. */
 export const steps = (idx: number[]): boolean[] => {
-  const row = new Array<boolean>(16).fill(false);
-  for (const i of idx) if (i >= 0 && i < 16) row[i] = true;
+  const row = new Array<boolean>(32).fill(false);
+  for (const i of idx) if (i >= 0 && i < 32) row[i] = true;
   return row;
 };
 
-/** Build a 4x16 duo pattern from step index arrays: drum, rim, bowl, bell. */
+/** Repeat a 16-step index list across both halves of a 32-step pattern. */
+const rep = (idx: number[]): number[] => [...idx, ...idx.map((i) => i + 16)];
+
+/** Build a 4x32 duo pattern from step index arrays: drum, rim, bowl, bell. */
 const duo = (drum: number[], rim: number[], bowl: number[], bell: number[]): boolean[][] => [
   steps(drum),
   steps(rim),
@@ -37,15 +40,20 @@ const duo = (drum: number[], rim: number[], bowl: number[], bell: number[]): boo
   steps(bell),
 ];
 
-/** Parse a 16-step melody string; '.' or '-' = rest. Padded/truncated to 16. */
-const mel = (str: string): (string | null)[] => {
-  const t = str.trim().split(/\s+/).map((n) => (n === '.' || n === '-' ? null : n));
-  while (t.length < 16) t.push(null);
-  return t.slice(0, 16);
+/** Parse a 32-step melody string or array; '.' or '-' = rest. Padded/truncated to 32. */
+const mel = (input: string | (string | null)[]): (string | null)[] => {
+  const raw = Array.isArray(input)
+    ? input
+    : input.trim() === ''
+      ? []
+      : input.trim().split(/\s+/);
+  const t = raw.map((n) => (!n || n === '.' || n === '-' ? null : n));
+  while (t.length < 32) t.push(null);
+  return t.slice(0, 32);
 };
 
 // Reusable rhythmic feels
-const WALTZ_LIKE = duo([0, 8], [4, 12], [0], [0, 2, 4, 6, 8, 10, 12, 14]);
+const WALTZ_LIKE = duo(rep([0, 8]), rep([4, 12]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12, 14]));
 
 interface Spec {
   id: string;
@@ -59,24 +67,24 @@ interface Spec {
   pat: boolean[][];
 }
 
-/** Transcribed 16-step melodies for the classic songs (keyed by preset id). */
+/** Transcribed 32-step melodies for the classic songs (keyed by preset id). */
 const MELODIES: Record<string, (string | null)[]> = {
-  twinkle_star: mel('C4 C4 G4 G4 A4 A4 G4 . F4 F4 E4 E4 D4 D4 C4 .'),
-  two_tigers: mel('C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4 . E4 F4 G4 .'),
-  ode_to_joy: mel('E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4 . D4 D4'),
-  falling_rain: mel('A4 . G4 . E4 . D4 . E4 . G4 . A4 . A4 .'),
-  jasmine_flower: mel('E4 . E4 G4 A4 . C5 . A4 . G4 . E4 . D4 .'),
-  moonlight: mel('G4 G4 E4 G4 A4 . G4 . E4 E4 D4 E4 C4 . . .'),
-  purple_bamboo: mel('E4 G4 A4 G4 E4 G4 D4 . E4 D4 C4 D4 E4 G4 A4 .'),
-  pai_pai_cho: mel('G4 E4 G4 E4 G4 A4 G4 . E4 G4 A4 G4 E4 D4 C4 .'),
-  flower_drum: mel('E4 E4 G4 E4 D4 C4 D4 . E4 G4 A4 G4 E4 D4 C4 .'),
-  kangding: mel('G4 . G4 A4 G4 E4 G4 . E4 D4 C4 D4 E4 . . .'),
-  plum_blossom: mel('E4 G4 E4 G4 A4 C5 A4 G4 E4 G4 E4 D4 C4 . . .'),
-  london_bridge: mel('G4 A4 G4 F4 E4 F4 G4 . D4 E4 F4 . E4 F4 G4 .'),
-  mary_lamb: mel('E4 D4 C4 D4 E4 E4 E4 . D4 D4 D4 . E4 G4 G4 .'),
-  jingle_bells: mel('E4 E4 E4 . E4 E4 E4 . E4 G4 C4 D4 E4 . . .'),
-  row_boat: mel('C4 . C4 . C4 D4 E4 . E4 D4 E4 F4 G4 . . .'),
-  auld_lang_syne: mel('G4 C5 . C5 C5 B4 C5 B4 A4 . A4 . G4 . . .'),
+  twinkle_star: mel('C4 C4 G4 G4 A4 A4 G4 . F4 F4 E4 E4 D4 D4 C4 . G4 G4 F4 F4 E4 E4 D4 . G4 G4 F4 F4 E4 E4 D4 .'),
+  two_tigers: mel('C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4 . E4 F4 G4 . G4 A4 G4 F4 E4 . C4 . C4 G3 C4 . C4 G3 C4 .'),
+  ode_to_joy: mel('E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4 . D4 D4 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4 . C4 .'),
+  falling_rain: mel('A4 . G4 . E4 . D4 . E4 . G4 . A4 . A4 . G4 . E4 . D4 . E4 . G4 . E4 . D4 . C4 .'),
+  jasmine_flower: mel('E4 . E4 G4 A4 . C5 . A4 . G4 . E4 . D4 . E4 . G4 . A4 . G4 E4 D4 . E4 D4 C4 . . .'),
+  moonlight: mel('G4 G4 E4 G4 A4 . G4 . E4 E4 D4 E4 C4 . . . G4 G4 E4 G4 A4 . G4 . E4 D4 C4 D4 C4 . . .'),
+  purple_bamboo: mel('E4 G4 A4 G4 E4 G4 D4 . E4 D4 C4 D4 E4 G4 A4 . E4 G4 A4 G4 E4 G4 D4 . E4 D4 C4 D4 C4 . . .'),
+  pai_pai_cho: mel('G4 E4 G4 E4 G4 A4 G4 . E4 G4 A4 G4 E4 D4 C4 . G4 E4 G4 E4 G4 A4 G4 . E4 D4 C4 D4 C4 . . .'),
+  flower_drum: mel('E4 E4 G4 E4 D4 C4 D4 . E4 G4 A4 G4 E4 D4 C4 . C4 D4 E4 G4 A4 G4 E4 . D4 E4 D4 C4 C4 . . .'),
+  kangding: mel('G4 . G4 A4 G4 E4 G4 . E4 D4 C4 D4 E4 . . . G4 . A4 C5 A4 G4 E4 . D4 E4 D4 C4 C4 . . .'),
+  plum_blossom: mel('E4 G4 E4 G4 A4 C5 A4 G4 E4 G4 E4 D4 C4 . . . G4 A4 C5 A4 G4 E4 D4 . E4 D4 C4 D4 C4 . . .'),
+  london_bridge: mel('G4 A4 G4 F4 E4 F4 G4 . D4 E4 F4 . E4 F4 G4 . G4 A4 G4 F4 E4 F4 G4 . D4 . G4 . E4 C4 . .'),
+  mary_lamb: mel('E4 D4 C4 D4 E4 E4 E4 . D4 D4 D4 . E4 G4 G4 . E4 D4 C4 D4 E4 E4 E4 E4 D4 D4 E4 D4 C4 . . .'),
+  jingle_bells: mel('E4 E4 E4 . E4 E4 E4 . E4 G4 C4 D4 E4 . . . F4 F4 F4 F4 F4 E4 E4 E4 E4 D4 D4 E4 D4 . G4 .'),
+  row_boat: mel('C4 . C4 . C4 D4 E4 . E4 D4 E4 F4 G4 . . . C5 . G4 . E4 . C4 . G4 F4 E4 D4 C4 . . .'),
+  auld_lang_syne: mel('G4 C5 . C5 C5 B4 C5 B4 A4 . A4 . G4 . . . G4 C5 . C5 C5 E5 D5 C5 D5 . E5 . C5 . . .'),
 };
 
 const classic = (s: Spec): MusicPreset => {
@@ -99,21 +107,21 @@ const classic = (s: Spec): MusicPreset => {
 };
 
 const CLASSICS: Spec[] = [
-  { id: 'falling_rain', en: 'Raining Heavily', zh: '落雨大', category: 'cantonese', ts: '2/4', scale: 'pentatonic', bpm: 96, stage: 'nightmarket', pat: duo([0, 4, 8, 12], [2, 6, 10, 14], [0], [0, 2, 4, 6, 8, 10, 12]) },
-  { id: 'moonlight', en: 'Moonlight Moonlight', zh: '月光光', category: 'cantonese', ts: '4/4', scale: 'pentatonic', bpm: 88, stage: 'harbour', pat: duo([0, 8], [4, 12], [0, 8], [0, 2, 4, 6, 8, 10, 12, 14]) },
-  { id: 'purple_bamboo', en: 'Purple Bamboo Melody', zh: '紫竹調', category: 'cantonese', ts: '2/4', scale: 'pentatonic', bpm: 108, stage: 'tram', pat: duo([0, 6, 8, 14], [4, 12], [0], [0, 3, 4, 7, 8, 11, 12, 15]) },
-  { id: 'pai_pai_cho', en: 'Sit in a Row', zh: '排排坐', category: 'cantonese', ts: '2/4', scale: 'pentatonic', bpm: 104, stage: 'nightmarket', pat: duo([0, 4, 8, 12], [2, 6, 10, 14], [8], [0, 1, 4, 5, 8, 9, 12, 13]) },
-  { id: 'flower_drum', en: 'Fengyang Flower Drum', zh: '鳳陽花鼓', category: 'chinese', ts: '2/4', scale: 'pentatonic', bpm: 112, stage: 'fireworks', pat: duo([0, 2, 4, 6, 8, 10, 12, 14], [1, 5, 9, 13], [0], [0, 4, 6, 8, 12, 14]) },
-  { id: 'jasmine_flower', en: 'Jasmine Flower', zh: '茉莉花', category: 'chinese', ts: '4/4', scale: 'pentatonic', bpm: 92, stage: 'harbour', pat: duo([0, 8], [4, 12], [0, 8], [0, 2, 3, 4, 6, 8, 10, 11, 12, 14]) },
-  { id: 'kangding', en: 'Kangding Love Song', zh: '康定情歌', category: 'chinese', ts: '2/4', scale: 'pentatonic', bpm: 106, stage: 'harbour', pat: duo([0, 6, 8, 14], [2, 10], [0, 8], [0, 2, 3, 4, 8, 10, 11, 12]) },
-  { id: 'plum_blossom', en: 'Seeking Plum in Snow', zh: '踏雪尋梅', category: 'chinese', ts: '2/4', scale: 'pentatonic', bpm: 100, stage: 'tram', pat: duo([0, 4, 8, 12], [2, 10], [0], [0, 2, 4, 6, 7, 8, 10, 12]) },
-  { id: 'two_tigers', en: 'Two Tigers', zh: '兩隻老虎', category: 'western', ts: '4/4', scale: 'major', bpm: 112, stage: 'tram', pat: duo([0, 8], [4, 12], [0], [0, 2, 4, 6, 8, 10, 12, 14]) },
-  { id: 'twinkle_star', en: 'Twinkle Twinkle Little Star', zh: '小星星', category: 'western', ts: '4/4', scale: 'major', bpm: 96, stage: 'fireworks', pat: duo([0, 8], [4, 12], [0, 8], [0, 2, 4, 6, 8, 10, 12, 14]) },
-  { id: 'london_bridge', en: 'London Bridge', zh: '倫敦橋', category: 'western', ts: '4/4', scale: 'major', bpm: 104, stage: 'harbour', pat: duo([0, 6, 8, 14], [4, 12], [0], [0, 3, 4, 6, 8, 10, 12, 14]) },
-  { id: 'mary_lamb', en: 'Mary Had a Little Lamb', zh: '瑪莉有隻小綿羊', category: 'western', ts: '4/4', scale: 'major', bpm: 100, stage: 'tram', pat: duo([0, 8], [4, 12], [0], [0, 2, 4, 6, 8, 10, 12]) },
-  { id: 'ode_to_joy', en: 'Ode to Joy', zh: '快樂頌', category: 'celebration', ts: '4/4', scale: 'major', bpm: 116, stage: 'fireworks', pat: duo([0, 4, 8, 12], [2, 6, 10, 14], [0], [0, 2, 4, 6, 8, 10, 12, 14]) },
-  { id: 'jingle_bells', en: 'Jingle Bells', zh: '鈴兒響叮噹', category: 'celebration', ts: '4/4', scale: 'major', bpm: 120, stage: 'tram', pat: duo([0, 8], [4, 12], [], [0, 2, 4, 8, 10, 12, 14]) },
-  { id: 'row_boat', en: 'Row, Row, Row Your Boat', zh: '搖小船', category: 'celebration', ts: '6/8', scale: 'major', bpm: 90, stage: 'harbour', pat: duo([0, 6, 12], [3, 9], [0, 6], [0, 3, 6, 8, 9, 12, 14]) },
+  { id: 'falling_rain', en: 'Raining Heavily', zh: '落雨大', category: 'cantonese', ts: '2/4', scale: 'pentatonic', bpm: 96, stage: 'nightmarket', pat: duo(rep([0, 4, 8, 12]), rep([2, 6, 10, 14]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12])) },
+  { id: 'moonlight', en: 'Moonlight Moonlight', zh: '月光光', category: 'cantonese', ts: '4/4', scale: 'pentatonic', bpm: 88, stage: 'harbour', pat: duo(rep([0, 8]), rep([4, 12]), rep([0, 8]), rep([0, 2, 4, 6, 8, 10, 12, 14])) },
+  { id: 'purple_bamboo', en: 'Purple Bamboo Melody', zh: '紫竹調', category: 'cantonese', ts: '2/4', scale: 'pentatonic', bpm: 108, stage: 'tram', pat: duo(rep([0, 6, 8, 14]), rep([4, 12]), [0, 16], rep([0, 3, 4, 7, 8, 11, 12, 15])) },
+  { id: 'pai_pai_cho', en: 'Sit in a Row', zh: '排排坐', category: 'cantonese', ts: '2/4', scale: 'pentatonic', bpm: 104, stage: 'nightmarket', pat: duo(rep([0, 4, 8, 12]), rep([2, 6, 10, 14]), [8, 24], rep([0, 1, 4, 5, 8, 9, 12, 13])) },
+  { id: 'flower_drum', en: 'Fengyang Flower Drum', zh: '鳳陽花鼓', category: 'chinese', ts: '2/4', scale: 'pentatonic', bpm: 112, stage: 'fireworks', pat: duo(rep([0, 2, 4, 6, 8, 10, 12, 14]), rep([1, 5, 9, 13]), [0, 16], rep([0, 4, 6, 8, 12, 14])) },
+  { id: 'jasmine_flower', en: 'Jasmine Flower', zh: '茉莉花', category: 'chinese', ts: '4/4', scale: 'pentatonic', bpm: 92, stage: 'harbour', pat: duo(rep([0, 8]), rep([4, 12]), rep([0, 8]), rep([0, 2, 3, 4, 6, 8, 10, 11, 12, 14])) },
+  { id: 'kangding', en: 'Kangding Love Song', zh: '康定情歌', category: 'chinese', ts: '2/4', scale: 'pentatonic', bpm: 106, stage: 'harbour', pat: duo(rep([0, 6, 8, 14]), rep([2, 10]), rep([0, 8]), rep([0, 2, 3, 4, 8, 10, 11, 12])) },
+  { id: 'plum_blossom', en: 'Seeking Plum in Snow', zh: '踏雪尋梅', category: 'chinese', ts: '2/4', scale: 'pentatonic', bpm: 100, stage: 'tram', pat: duo(rep([0, 4, 8, 12]), rep([2, 10]), [0, 16], rep([0, 2, 4, 6, 7, 8, 10, 12])) },
+  { id: 'two_tigers', en: 'Two Tigers', zh: '兩隻老虎', category: 'western', ts: '4/4', scale: 'major', bpm: 112, stage: 'tram', pat: duo(rep([0, 8]), rep([4, 12]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12, 14])) },
+  { id: 'twinkle_star', en: 'Twinkle Twinkle Little Star', zh: '小星星', category: 'western', ts: '4/4', scale: 'major', bpm: 96, stage: 'fireworks', pat: duo(rep([0, 8]), rep([4, 12]), rep([0, 8]), rep([0, 2, 4, 6, 8, 10, 12, 14])) },
+  { id: 'london_bridge', en: 'London Bridge', zh: '倫敦橋', category: 'western', ts: '4/4', scale: 'major', bpm: 104, stage: 'harbour', pat: duo(rep([0, 6, 8, 14]), rep([4, 12]), [0, 16], rep([0, 3, 4, 6, 8, 10, 12, 14])) },
+  { id: 'mary_lamb', en: 'Mary Had a Little Lamb', zh: '瑪莉有隻小綿羊', category: 'western', ts: '4/4', scale: 'major', bpm: 100, stage: 'tram', pat: duo(rep([0, 8]), rep([4, 12]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12])) },
+  { id: 'ode_to_joy', en: 'Ode to Joy', zh: '快樂頌', category: 'celebration', ts: '4/4', scale: 'major', bpm: 116, stage: 'fireworks', pat: duo(rep([0, 4, 8, 12]), rep([2, 6, 10, 14]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12, 14])) },
+  { id: 'jingle_bells', en: 'Jingle Bells', zh: '鈴兒響叮噹', category: 'celebration', ts: '4/4', scale: 'major', bpm: 120, stage: 'tram', pat: duo(rep([0, 8]), rep([4, 12]), [], rep([0, 2, 4, 8, 10, 12, 14])) },
+  { id: 'row_boat', en: 'Row, Row, Row Your Boat', zh: '搖小船', category: 'celebration', ts: '6/8', scale: 'major', bpm: 90, stage: 'harbour', pat: duo(rep([0, 6, 12]), rep([3, 9]), rep([0, 6]), rep([0, 3, 6, 8, 9, 12, 14])) },
   { id: 'auld_lang_syne', en: 'Auld Lang Syne', zh: '友誼萬歲', category: 'celebration', ts: '4/4', scale: 'major', bpm: 84, stage: 'fireworks', pat: WALTZ_LIKE },
 ];
 
@@ -144,7 +152,7 @@ const ALL_INSTRUMENTS: InstrumentId[] = [
 
 const MELODIC_ON_BELL: InstrumentId[] = ['xylophone', 'recorder', 'erhu', 'dizi'];
 
-/** Derive a 16-step full band layout from a duo pattern + a list of instruments. */
+/** Derive a 32-step full band layout from a duo pattern + a list of instruments. */
 export function deriveFullBand(duoPattern: boolean[][], inst: InstrumentId[]): Record<string, boolean[]> {
   const out: Record<string, boolean[]> = {};
   const merge = (a: boolean[], b: boolean[]) => a.map((v, i) => v || b[i]);
@@ -173,16 +181,16 @@ const lab = (s: LabSpec): MusicPreset => ({
 });
 
 const LABS: LabSpec[] = [
-  { id: 'lab_lingnan', en: 'Lingnan Tea House', zh: '嶺南茶座', inst: ['dizi', 'guzheng', 'woodblock'], tags: ['dizi', 'guzheng', 'woodblock'], ts: '4/4', scale: 'pentatonic', bpm: 94, stage: 'nightmarket', pat: duo([0, 6, 8], [4, 12, 14], [0], [0, 3, 4, 7, 8, 11, 12]), descEn: 'Bamboo flute and zither sip tea with a clip-clop woodblock.', descZh: '笛聲配古箏，木魚輕敲，如在茶座品茗。' },
-  { id: 'lab_star_ferry', en: 'Star Ferry Stroll', zh: '天星漫步', inst: ['piano_melodica', 'guitar_bass', 'triangle_tambourine'], tags: ['piano_melodica', 'guitar_bass', 'triangle_tambourine'], ts: '4/4', scale: 'major', bpm: 102, stage: 'harbour', pat: duo([0, 6, 8, 14], [4, 12], [0, 8], [2, 4, 7, 10, 12, 15]), descEn: 'A breezy melodica ride across the harbour.', descZh: '口風琴與結他，伴你乘天星小輪過海。' },
-  { id: 'lab_lion_fest', en: 'Lion Dance Celebration', zh: '醒獅賀歲', inst: ['chinese_drum', 'woodblock'], tags: ['chinese_drum', 'gong', 'woodblock'], ts: '2/4', scale: 'pentatonic', bpm: 118, stage: 'fireworks', pat: duo([0, 1, 2, 4, 6, 8, 9, 10, 12, 14], [3, 7, 11, 15], [0, 8], []), descEn: 'Thundering drums, gongs and claves for the lion dance!', descZh: '鼓、鑼、響板齊鳴，醒獅賀新年！' },
-  { id: 'lab_bamboo', en: 'Bamboo Whispers', zh: '竹林清風', inst: ['dizi', 'erhu', 'xylophone'], tags: ['dizi', 'erhu', 'xylophone'], ts: '4/4', scale: 'pentatonic', bpm: 86, stage: 'harbour', pat: duo([0], [8], [0, 8], [0, 2, 5, 6, 8, 10, 13, 14]), descEn: 'Flute and erhu sway like bamboo in the wind.', descZh: '笛子與二胡，像竹林隨風輕搖。' },
-  { id: 'lab_recess', en: 'Classroom Recess Jam', zh: '小息狂想曲', inst: ['recorder', 'xylophone', 'triangle_tambourine'], tags: ['recorder', 'xylophone', 'triangle_tambourine'], ts: '2/4', scale: 'major', bpm: 124, stage: 'tram', pat: duo([0, 4, 8, 12], [2, 6, 10, 14], [1, 5, 9, 13], [0, 1, 3, 4, 6, 8, 9, 11, 12, 14]), descEn: 'Bouncy recorder and xylophone playground fun!', descZh: '直笛、木琴與鈴鼓，小息操場玩樂時間！' },
-  { id: 'lab_tram_lofi', en: 'Tram Bell Reverie', zh: '叮叮漫遊', inst: ['triangle_tambourine', 'piano_melodica', 'guzheng'], tags: ['triangle_tambourine', 'piano_melodica', 'guzheng'], ts: '4/4', scale: 'pentatonic', bpm: 90, stage: 'tram', pat: duo([0, 10], [6, 14], [0, 8], [2, 6, 11, 15]), descEn: 'Ding ding! A dreamy ride on the old tram.', descZh: '叮叮聲中，輕鬆漫遊舊電車。' },
-  { id: 'lab_silk_wood', en: 'Silk & Wood Groove', zh: '絲竹新聲', inst: ['erhu', 'guzheng', 'chinese_drum'], tags: ['erhu', 'guzheng', 'chinese_drum'], ts: '2/4', scale: 'pentatonic', bpm: 116, stage: 'nightmarket', pat: duo([0, 3, 8, 11], [4, 6, 12, 14], [0], [0, 2, 4, 7, 8, 10, 12, 15]), descEn: 'Traditional strings meet a modern groove.', descZh: '傳統絲竹遇上現代節奏。' },
-  { id: 'lab_sunset', en: 'Harbour Sunset Lullaby', zh: '維港晚霞', inst: ['recorder', 'piano_melodica', 'triangle_tambourine'], tags: ['recorder', 'piano_melodica', 'singing_bowl'], ts: '6/8', scale: 'major', bpm: 80, stage: 'harbour', pat: duo([0, 6], [3, 9], [0, 6, 12], [0, 3, 6, 9, 12]), descEn: 'A gentle lullaby as the sun melts into the harbour.', descZh: '直笛、鋼琴與頌缽，伴夕陽沉入維港。' },
-  { id: 'lab_temple_funk', en: 'Temple Street Funk', zh: '廟街夜韻', inst: ['dizi', 'guitar_bass', 'woodblock'], tags: ['dizi', 'guitar_bass', 'woodblock'], ts: '4/4', scale: 'pentatonic', bpm: 108, stage: 'nightmarket', pat: duo([0, 3, 6, 8, 11, 14], [4, 7, 12, 15], [0], [2, 5, 6, 10, 13]), descEn: 'Funky bass under a bright bamboo flute.', descZh: '低音結他加笛子，廟街夜市也有 funk！' },
-  { id: 'lab_grand', en: 'HK Grand Ensemble', zh: '香港大合奏', inst: ALL_INSTRUMENTS, tags: ['full_band'], ts: '4/4', scale: 'pentatonic', bpm: 110, stage: 'fireworks', pat: duo([0, 4, 8, 10, 12], [2, 6, 14], [0, 8], [0, 2, 3, 4, 6, 8, 10, 11, 12, 14]), descEn: 'All ten instruments, East meets West!', descZh: '十種中西樂器，一起大合奏！' },
+  { id: 'lab_lingnan', en: 'Lingnan Tea House', zh: '嶺南茶座', inst: ['dizi', 'guzheng', 'woodblock'], tags: ['dizi', 'guzheng', 'woodblock'], ts: '4/4', scale: 'pentatonic', bpm: 94, stage: 'nightmarket', pat: duo(rep([0, 6, 8]), rep([4, 12, 14]), [0, 16], rep([0, 3, 4, 7, 8, 11, 12])), descEn: 'Bamboo flute and zither sip tea with a clip-clop woodblock.', descZh: '笛聲配古箏，木魚輕敲，如在茶座品茗。' },
+  { id: 'lab_star_ferry', en: 'Star Ferry Stroll', zh: '天星漫步', inst: ['piano_melodica', 'guitar_bass', 'triangle_tambourine'], tags: ['piano_melodica', 'guitar_bass', 'triangle_tambourine'], ts: '4/4', scale: 'major', bpm: 102, stage: 'harbour', pat: duo(rep([0, 6, 8, 14]), rep([4, 12]), rep([0, 8]), rep([2, 4, 7, 10, 12, 15])), descEn: 'A breezy melodica ride across the harbour.', descZh: '口風琴與結他，伴你乘天星小輪過海。' },
+  { id: 'lab_lion_fest', en: 'Lion Dance Celebration', zh: '醒獅賀歲', inst: ['chinese_drum', 'woodblock'], tags: ['chinese_drum', 'gong', 'woodblock'], ts: '2/4', scale: 'pentatonic', bpm: 118, stage: 'fireworks', pat: duo(rep([0, 1, 2, 4, 6, 8, 9, 10, 12, 14]), rep([3, 7, 11, 15]), rep([0, 8]), []), descEn: 'Thundering drums, gongs and claves for the lion dance!', descZh: '鼓、鑼、響板齊鳴，醒獅賀新年！' },
+  { id: 'lab_bamboo', en: 'Bamboo Whispers', zh: '竹林清風', inst: ['dizi', 'erhu', 'xylophone'], tags: ['dizi', 'erhu', 'xylophone'], ts: '4/4', scale: 'pentatonic', bpm: 86, stage: 'harbour', pat: duo([0, 16], [8, 24], rep([0, 8]), rep([0, 2, 5, 6, 8, 10, 13, 14])), descEn: 'Flute and erhu sway like bamboo in the wind.', descZh: '笛子與二胡，像竹林隨風輕搖。' },
+  { id: 'lab_recess', en: 'Classroom Recess Jam', zh: '小息狂想曲', inst: ['recorder', 'xylophone', 'triangle_tambourine'], tags: ['recorder', 'xylophone', 'triangle_tambourine'], ts: '2/4', scale: 'major', bpm: 124, stage: 'tram', pat: duo(rep([0, 4, 8, 12]), rep([2, 6, 10, 14]), rep([1, 5, 9, 13]), rep([0, 1, 3, 4, 6, 8, 9, 11, 12, 14])), descEn: 'Bouncy recorder and xylophone playground fun!', descZh: '直笛、木琴與鈴鼓，小息操場玩樂時間！' },
+  { id: 'lab_tram_lofi', en: 'Tram Bell Reverie', zh: '叮叮漫遊', inst: ['triangle_tambourine', 'piano_melodica', 'guzheng'], tags: ['triangle_tambourine', 'piano_melodica', 'guzheng'], ts: '4/4', scale: 'pentatonic', bpm: 90, stage: 'tram', pat: duo(rep([0, 10]), rep([6, 14]), rep([0, 8]), rep([2, 6, 11, 15])), descEn: 'Ding ding! A dreamy ride on the old tram.', descZh: '叮叮聲中，輕鬆漫遊舊電車。' },
+  { id: 'lab_silk_wood', en: 'Silk & Wood Groove', zh: '絲竹新聲', inst: ['erhu', 'guzheng', 'chinese_drum'], tags: ['erhu', 'guzheng', 'chinese_drum'], ts: '2/4', scale: 'pentatonic', bpm: 116, stage: 'nightmarket', pat: duo(rep([0, 3, 8, 11]), rep([4, 6, 12, 14]), [0, 16], rep([0, 2, 4, 7, 8, 10, 12, 15])), descEn: 'Traditional strings meet a modern groove.', descZh: '傳統絲竹遇上現代節奏。' },
+  { id: 'lab_sunset', en: 'Harbour Sunset Lullaby', zh: '維港晚霞', inst: ['recorder', 'piano_melodica', 'triangle_tambourine'], tags: ['recorder', 'piano_melodica', 'singing_bowl'], ts: '6/8', scale: 'major', bpm: 80, stage: 'harbour', pat: duo(rep([0, 6]), rep([3, 9]), rep([0, 6, 12]), rep([0, 3, 6, 9, 12])), descEn: 'A gentle lullaby as the sun melts into the harbour.', descZh: '直笛、鋼琴與頌缽，伴夕陽沉入維港。' },
+  { id: 'lab_temple_funk', en: 'Temple Street Funk', zh: '廟街夜韻', inst: ['dizi', 'guitar_bass', 'woodblock'], tags: ['dizi', 'guitar_bass', 'woodblock'], ts: '4/4', scale: 'pentatonic', bpm: 108, stage: 'nightmarket', pat: duo(rep([0, 3, 6, 8, 11, 14]), rep([4, 7, 12, 15]), [0, 16], rep([2, 5, 6, 10, 13])), descEn: 'Funky bass under a bright bamboo flute.', descZh: '低音結他加笛子，廟街夜市也有 funk！' },
+  { id: 'lab_grand', en: 'HK Grand Ensemble', zh: '香港大合奏', inst: ALL_INSTRUMENTS, tags: ['full_band'], ts: '4/4', scale: 'pentatonic', bpm: 110, stage: 'fireworks', pat: duo(rep([0, 4, 8, 10, 12]), rep([2, 6, 14]), rep([0, 8]), rep([0, 2, 3, 4, 6, 8, 10, 11, 12, 14])), descEn: 'All ten instruments, East meets West!', descZh: '十種中西樂器，一起大合奏！' },
 ];
 
 export const MUSIC_PRESETS: MusicPreset[] = [
@@ -235,11 +243,11 @@ export function buildTrackPatterns(
     let hit = 0;
     for (let s = 0; s < total; s++) {
       if (melody && isMelodic) {
-        const note = melody[s % 16];
+        const note = melody[s % 32];
         if (note) pattern[s] = [noteToRow(note, preset.scale)];
         continue;
       }
-      if (!row[s % 16]) continue;
+      if (!row[s % 32]) continue;
       let r: number;
       if (id === 'chinese_drum' || id === 'woodblock') r = hit % 3 === 2 ? 1 : 0;
       else if (id === 'triangle_tambourine') r = 0;

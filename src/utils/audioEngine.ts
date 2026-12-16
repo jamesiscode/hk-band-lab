@@ -624,7 +624,7 @@ export async function unlockAudio(): Promise<void> {
 /* Duo Stage engine: 4 warm, cozy acoustic tracks (no club kicks/clatter) */
 /* ------------------------------------------------------------------ */
 
-export const DUO_STEPS = 16;
+export const DUO_STEPS = 32;
 export const DUO_ROWS = 4;
 export type DuoPattern = boolean[][]; // [row][step]
 
@@ -636,11 +636,10 @@ export function createEmptyDuoPattern(): DuoPattern {
 
 export function createStarterDuoPattern(): DuoPattern {
   const p = createEmptyDuoPattern();
-  for (const s of [0, 6, 10]) p[0][s] = true; // drum center
-  for (const s of [4, 12, 14]) p[1][s] = true; // teak rim
-  p[2][0] = true; // singing bowl
-  p[2][8] = true;
-  for (const s of [2, 7, 11, 15]) p[3][s] = true; // chime
+  for (const s of [0, 6, 10, 16, 22, 26]) p[0][s] = true; // drum center
+  for (const s of [4, 12, 14, 20, 28, 30]) p[1][s] = true; // teak rim
+  for (const s of [0, 8, 16, 24]) p[2][s] = true; // singing bowl
+  for (const s of [2, 7, 11, 15, 18, 23, 27, 31]) p[3][s] = true; // chime
   return p;
 }
 

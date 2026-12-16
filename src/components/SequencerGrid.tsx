@@ -327,36 +327,53 @@ export function DuoGrid({
         </label>
       </div>
 
-      <div className="space-y-1.5">
-        {DUO_ROW_LABELS.map((meta, row) => (
-          <div key={row} className="flex items-center gap-2">
-            <div className="w-24 shrink-0 text-[11px] font-extrabold leading-tight text-slate-700 sm:w-48">
-              <span className="mr-1">{meta.icon}</span>
-              <span className="hidden sm:inline">{meta.en} </span>
-              <span className="text-slate-500">({meta.zh})</span>
+      <div className="overflow-x-auto pb-1">
+        <div className="min-w-[560px] space-y-1.5 sm:min-w-0">
+          {DUO_ROW_LABELS.map((meta, row) => (
+            <div key={row} className="flex items-center gap-2">
+              <div className="w-24 shrink-0 text-[11px] font-extrabold leading-tight text-slate-700 sm:w-44">
+                <span className="mr-1">{meta.icon}</span>
+                <span className="hidden sm:inline">{meta.en} </span>
+                <span className="text-slate-500">({meta.zh})</span>
+              </div>
+              <div
+                className="grid flex-1 grid-cols-32 gap-0.5 sm:gap-1"
+                style={{ gridTemplateColumns: 'repeat(32, minmax(0, 1fr))' }}
+              >
+                {pattern[row].map((on, step) => {
+                  const isHead = isPlaying && currentStep === step;
+                  const isBarStart = step % 8 === 0;
+                  const isBeatStart = step % 4 === 0;
+                  return (
+                    <button
+                      key={step}
+                      type="button"
+                      onClick={() => onToggleCell(row, step)}
+                      aria-label={`${meta.en} step ${step + 1}`}
+                      aria-pressed={on}
+                      className={`aspect-square w-full rounded-full transition-transform active:scale-90 cursor-pointer ${
+                        isBarStart
+                          ? 'border-2 border-slate-400'
+                          : isBeatStart
+                            ? 'border border-slate-300'
+                            : 'border border-slate-200'
+                      } ${isHead ? 'ring-2 ring-amber-400' : ''}`}
+                      style={{
+                        backgroundColor: on
+                          ? meta.color
+                          : isBarStart
+                            ? '#cbd5e1'
+                            : isBeatStart
+                              ? '#e2e8f0'
+                              : '#f1f5f9',
+                      }}
+                    />
+                  );
+                })}
+              </div>
             </div>
-            <div className="grid flex-1 grid-cols-16 gap-1" style={{ gridTemplateColumns: 'repeat(16, minmax(0, 1fr))' }}>
-              {pattern[row].map((on, step) => {
-                const isHead = isPlaying && currentStep === step;
-                return (
-                  <button
-                    key={step}
-                    type="button"
-                    onClick={() => onToggleCell(row, step)}
-                    aria-label={`${meta.en} step ${step + 1}`}
-                    aria-pressed={on}
-                    className={`aspect-square w-full rounded-full border transition-transform active:scale-90 cursor-pointer ${
-                      step % 4 === 0 ? 'border-slate-300' : 'border-slate-200'
-                    } ${isHead ? 'ring-2 ring-amber-400' : ''}`}
-                    style={{
-                      backgroundColor: on ? meta.color : step % 4 === 0 ? '#e2e8f0' : '#f1f5f9',
-                    }}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </div>
   );
