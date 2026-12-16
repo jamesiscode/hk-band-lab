@@ -267,3 +267,97 @@ export function SequencerGrid({
     </div>
   );
 }
+
+/* ---------------- Duo Mode: Chrome Music Lab-style 4-row dot grid ---------------- */
+
+const DUO_ROW_LABELS: ReadonlyArray<{ icon: string; en: string; zh: string; color: string }> = [
+  { icon: '🥁', en: 'Big Lion: Drum Center', zh: '大鼓心', color: '#ef4444' },
+  { icon: '🪵', en: 'Big Lion: Teak Rim', zh: '鼓邊', color: '#b45309' },
+  { icon: '🔔', en: 'Little Lion: Singing Bowl', zh: '大鑼 / 頌缽', color: '#eab308' },
+  { icon: '✨', en: 'Little Lion: Chime Bell', zh: '輕鑼 / 碰鈴', color: '#14b8a6' },
+];
+
+interface DuoGridProps {
+  locale: Locale;
+  pattern: boolean[][];
+  isPlaying: boolean;
+  currentStep: number;
+  bpm: number;
+  onTogglePlay: () => void;
+  onToggleCell: (row: number, step: number) => void;
+  onBpmChange: (bpm: number) => void;
+}
+
+export function DuoGrid({
+  locale,
+  pattern,
+  isPlaying,
+  currentStep,
+  bpm,
+  onTogglePlay,
+  onToggleCell,
+  onBpmChange,
+}: DuoGridProps) {
+  return (
+    <div className="space-y-3 rounded-3xl border border-slate-200 bg-white p-3 shadow-xs sm:p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={onTogglePlay}
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-extrabold text-white shadow-xs transition-colors cursor-pointer ${
+            isPlaying ? 'bg-slate-700 hover:bg-slate-800' : 'bg-rose-500 hover:bg-rose-600'
+          }`}
+        >
+          {isPlaying ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+          {isPlaying ? (locale === 'zh' ? '停止' : 'Stop') : locale === 'zh' ? '播放' : 'Play'}
+        </button>
+        <label className="flex min-w-[180px] flex-1 items-center gap-2 text-xs font-extrabold text-slate-700">
+          <span className="shrink-0">{locale === 'zh' ? '速度' : 'Tempo'}</span>
+          <input
+            type="range"
+            min={76}
+            max={136}
+            step={1}
+            value={bpm}
+            onChange={(e) => onBpmChange(Number(e.target.value))}
+            aria-label="Tempo"
+            className="w-full accent-rose-500 cursor-pointer"
+          />
+          <span className="w-16 shrink-0 text-right">{bpm} BPM</span>
+        </label>
+      </div>
+
+      <div className="space-y-1.5">
+        {DUO_ROW_LABELS.map((meta, row) => (
+          <div key={row} className="flex items-center gap-2">
+            <div className="w-24 shrink-0 text-[11px] font-extrabold leading-tight text-slate-700 sm:w-48">
+              <span className="mr-1">{meta.icon}</span>
+              <span className="hidden sm:inline">{meta.en} </span>
+              <span className="text-slate-500">({meta.zh})</span>
+            </div>
+            <div className="grid flex-1 grid-cols-16 gap-1" style={{ gridTemplateColumns: 'repeat(16, minmax(0, 1fr))' }}>
+              {pattern[row].map((on, step) => {
+                const isHead = isPlaying && currentStep === step;
+                return (
+                  <button
+                    key={step}
+                    type="button"
+                    onClick={() => onToggleCell(row, step)}
+                    aria-label={`${meta.en} step ${step + 1}`}
+                    aria-pressed={on}
+                    className={`aspect-square w-full rounded-full border transition-transform active:scale-90 cursor-pointer ${
+                      step % 4 === 0 ? 'border-slate-300' : 'border-slate-200'
+                    } ${isHead ? 'ring-2 ring-amber-400' : ''}`}
+                    style={{
+                      backgroundColor: on ? meta.color : step % 4 === 0 ? '#e2e8f0' : '#f1f5f9',
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

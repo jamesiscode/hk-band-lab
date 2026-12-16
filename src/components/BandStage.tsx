@@ -4,7 +4,7 @@ import { HK_INSTRUMENTS } from '../data/instruments';
 import type { BandSong, InstrumentId, Locale } from '../types/band';
 import { BandCharacterSvg } from './BandCharacterSvg';
 
-interface BandStageProps {
+interface FullBandStageProps {
   locale: Locale;
   song: BandSong;
   selectedInstrument: InstrumentId;
@@ -15,7 +15,7 @@ interface BandStageProps {
   onOpenBandDrawer: () => void;
 }
 
-export function BandStage({
+function FullBandStage({
   locale,
   song,
   selectedInstrument,
@@ -24,7 +24,7 @@ export function BandStage({
   hitCounts,
   onSelectCharacter,
   onOpenBandDrawer,
-}: BandStageProps) {
+}: FullBandStageProps) {
   const copy = I18N[locale];
   const enabledInstruments = HK_INSTRUMENTS.filter(
     (inst) => song.tracks[inst.id].enabled
@@ -224,4 +224,236 @@ export function BandStage({
       </div>
     </section>
   );
+}
+
+/* ---------------- 3D Toy Duo Stage ---------------- */
+
+export type StageThemeId = 'harbour' | 'nightmarket' | 'tram' | 'fireworks';
+
+export const STAGE_THEMES: ReadonlyArray<{
+  id: StageThemeId;
+  src: string;
+  en: string;
+  zh: string;
+}> = [
+  { id: 'harbour', src: '/assets/bg-harbour.webp', en: 'Harbour', zh: '維港' },
+  { id: 'nightmarket', src: '/assets/bg-nightmarket.webp', en: 'Night Market', zh: '夜市' },
+  { id: 'tram', src: '/assets/bg-tram.webp', en: 'Tram', zh: '電車' },
+  { id: 'fireworks', src: '/assets/bg-fireworks.webp', en: 'Fireworks', zh: '煙花' },
+];
+
+interface ArmRegion {
+  row: number;
+  icon: string;
+  // percent rect of the character box: [x1, y1, x2, y2]
+  rect: [number, number, number, number];
+  src: string;
+  hitSrc: string;
+  popPos: { left: string; top: string };
+}
+
+const DRUM_IDLE = '/assets/lion-drum-idle.webp';
+const DRUM_HIT = '/assets/lion-drum-hit.webp';
+const GONG_IDLE = '/assets/lion-gong-idle.webp';
+const GONG_HIT = '/assets/lion-gong-hit.webp';
+
+const DRUM_ARMS: ArmRegion[] = [
+  { row: 0, icon: '🥁', rect: [28, 55, 72, 72], src: DRUM_IDLE, hitSrc: DRUM_HIT, popPos: { left: '58%', top: '38%' } },
+  { row: 1, icon: '🪵', rect: [56, 18, 86, 55], src: DRUM_IDLE, hitSrc: DRUM_HIT, popPos: { left: '78%', top: '24%' } },
+];
+const GONG_ARMS: ArmRegion[] = [
+  { row: 2, icon: '🔔', rect: [30, 28, 57, 68], src: GONG_IDLE, hitSrc: GONG_HIT, popPos: { left: '30%', top: '24%' } },
+  { row: 3, icon: '✨', rect: [78, 35, 100, 78], src: GONG_IDLE, hitSrc: GONG_HIT, popPos: { left: '88%', top: '22%' } },
+];
+
+const FLOOR_SHADOW = 'drop-shadow(0 14px 10px rgba(0,0,0,0.45))';
+const ARM_MS = 170;
+
+function clipRect([x1, y1, x2, y2]: [number, number, number, number]): string {
+  return `polygon(${x1}% ${y1}%, ${x2}% ${y1}%, ${x2}% ${y2}%, ${x1}% ${y2}%)`;
+}
+
+function clipWithHoles(rects: Array<[number, number, number, number]>): string {
+  const holes = rects
+    .map(([x1, y1, x2, y2]) => `${x1}% ${y1}%, ${x2}% ${y1}%, ${x2}% ${y2}%, ${x1}% ${y2}%, ${x1}% ${y1}%`)
+    .join(', ');
+  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${holes})`;
+}
+
+const fullImg: React.CSSProperties = {
+  position: 'absolute',
+  left: 0,
+  top: 0,
+  height: '100%',
+  width: 'auto',
+  maxWidth: 'none',
+  userSelect: 'none',
+  pointerEvents: 'none',
+};
+
+/** Stationary character: static idle body + two independently-animated arm layers. */
+function ToyLion({
+  arms,
+  hits,
+  label,
+  className,
+  style,
+}: {
+  arms: ArmRegion[];
+  hits: number[];
+  label: string;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const base = arms[0].src;
+  return (
+    <div
+      role="img"
+      aria-label={label}
+      className={className}
+      style={{ position: 'absolute', filter: FLOOR_SHADOW, ...style }}
+    >
+      {/* Body + instrument: never moves */}
+      <img
+        src={base}
+        alt=""
+        draggable={false}
+        style={{ ...fullImg, clipPath: clipWithHoles(arms.map((a) => a.rect)) }}
+      />
+      {arms.map((arm) => {
+        const n = hits[arm.row] ?? 0;
+        return (
+          <div key={arm.row}>
+            <img
+              key={`idle-${n}`}
+              src={arm.src}
+              alt=""
+              draggable={false}
+              style={{
+                ...fullImg,
+                clipPath: clipRect(arm.rect),
+                animation: n > 0 ? `duo-arm-idle ${ARM_MS}ms steps(1, end)` : undefined,
+              }}
+            />
+            {n > 0 && (
+              <img
+                key={`hit-${n}`}
+                src={arm.hitSrc}
+                alt=""
+                draggable={false}
+                style={{
+                  ...fullImg,
+                  clipPath: clipRect(arm.rect),
+                  opacity: 0,
+                  animation: `duo-arm-hit ${ARM_MS}ms steps(1, end)`,
+                }}
+              />
+            )}
+            {n > 0 && (
+              <span
+                key={`pop-${n}`}
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  left: arm.popPos.left,
+                  top: arm.popPos.top,
+                  fontSize: 'clamp(22px, 4vw, 44px)',
+                  lineHeight: 1,
+                  pointerEvents: 'none',
+                  animation: 'duo-pop 250ms ease-out forwards',
+                }}
+              >
+                {arm.icon}
+              </span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+interface DuoStageProps {
+  locale: Locale;
+  theme: StageThemeId;
+  onThemeChange: (id: StageThemeId) => void;
+  rowHits: number[];
+}
+
+function DuoStage({ locale, theme, onThemeChange, rowHits }: DuoStageProps) {
+  const current = STAGE_THEMES.find((t) => t.id === theme) ?? STAGE_THEMES[0];
+  return (
+    <section
+      aria-label="Duo stage"
+      className="flex flex-col gap-2 bg-[#14110f] px-3 pb-3 pt-2 sm:px-6"
+    >
+      <style>{`
+        @keyframes duo-pop { 0% { opacity: 1; transform: translateY(0) scale(1.15); } 100% { opacity: 0; transform: translateY(-34px) scale(1); } }
+        @keyframes duo-arm-hit { 0%, 99.9% { opacity: 1; } 100% { opacity: 0; } }
+        @keyframes duo-arm-idle { 0%, 99.9% { opacity: 0; } 100% { opacity: 1; } }
+      `}</style>
+      <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-center gap-1.5">
+        {STAGE_THEMES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => onThemeChange(t.id)}
+            aria-pressed={t.id === theme}
+            className={`rounded-full px-3 py-1 text-xs font-extrabold transition-colors cursor-pointer ${
+              t.id === theme
+                ? 'bg-amber-400 text-slate-900'
+                : 'bg-white/10 text-white/80 hover:bg-white/20'
+            }`}
+          >
+            {locale === 'zh' ? t.zh : t.en}
+          </button>
+        ))}
+      </div>
+
+      <div
+        className="relative mx-auto aspect-video w-full max-w-4xl overflow-hidden rounded-2xl bg-slate-800 bg-cover bg-center shadow-lg"
+        style={{ backgroundImage: `url(${current.src})` }}
+      >
+        <ToyLion
+          arms={DRUM_ARMS}
+          hits={rowHits}
+          label="Big Lion Drummer"
+          style={{ left: '3%', bottom: '3%', height: '72%', aspectRatio: '611 / 600' }}
+        />
+        <ToyLion
+          arms={GONG_ARMS}
+          hits={rowHits}
+          label="Little Lion Gong Buddy"
+          style={{ right: '2%', bottom: '3%', height: '58%', aspectRatio: '827 / 600' }}
+        />
+      </div>
+    </section>
+  );
+}
+
+export interface BandStageProps extends FullBandStageProps {
+  mode: 'duo' | 'full';
+  duoTheme: StageThemeId;
+  onDuoThemeChange: (id: StageThemeId) => void;
+  duoRowHits: number[];
+}
+
+export function BandStage({
+  mode,
+  duoTheme,
+  onDuoThemeChange,
+  duoRowHits,
+  ...fullProps
+}: BandStageProps) {
+  if (mode === 'duo') {
+    return (
+      <DuoStage
+        locale={fullProps.locale}
+        theme={duoTheme}
+        onThemeChange={onDuoThemeChange}
+        rowHits={duoRowHits}
+      />
+    );
+  }
+  return <FullBandStage {...fullProps} />;
 }

@@ -619,3 +619,166 @@ export const bandAudio = new BandAudioEngine();
 export async function unlockAudio(): Promise<void> {
   await bandAudio.unlockAudio();
 }
+
+/* ------------------------------------------------------------------ */
+/* Duo Stage engine: 4 warm, cozy acoustic tracks (no club kicks/clatter) */
+/* ------------------------------------------------------------------ */
+
+export const DUO_STEPS = 16;
+export const DUO_ROWS = 4;
+export type DuoPattern = boolean[][]; // [row][step]
+
+export function createEmptyDuoPattern(): DuoPattern {
+  return Array.from({ length: DUO_ROWS }, () =>
+    Array.from({ length: DUO_STEPS }, () => false)
+  );
+}
+
+export function createStarterDuoPattern(): DuoPattern {
+  const p = createEmptyDuoPattern();
+  for (const s of [0, 6, 10]) p[0][s] = true; // drum center
+  for (const s of [4, 12, 14]) p[1][s] = true; // teak rim
+  p[2][0] = true; // singing bowl
+  p[2][8] = true;
+  for (const s of [2, 7, 11, 15]) p[3][s] = true; // chime
+  return p;
+}
+
+const CHIME_NOTES = ['C6', 'D6', 'E6', 'G6', 'A6'];
+
+export class DuoAudioEngine {
+  private ready = false;
+  private playing = false;
+  private eventId: number | null = null;
+  private step = 0;
+  private chimeIdx = 0;
+  private nodes: Array<{ dispose: () => void }> = [];
+  private drum!: Tone.MembraneSynth;
+  private rim!: Tone.Synth;
+  private bowl!: Tone.PolySynth;
+  private chime!: Tone.FMSynth;
+
+  private init(): void {
+    if (this.ready) return;
+    const limiter = new Tone.Limiter(-2).toDestination();
+    const master = new Tone.Volume(-4).connect(limiter);
+    const reverb = new Tone.Freeverb({ roomSize: 0.55, dampening: 2800, wet: 0.18 }).connect(master);
+    this.nodes.push(limiter, master, reverb);
+
+    // Drum Center: warm rounded wooden bass thud, 82Hz -> 40Hz gentle curve
+    const drumLp = new Tone.Filter(400, 'lowpass').connect(master);
+    this.drum = new Tone.MembraneSynth({
+      pitchDecay: 0.09,
+      octaves: 1.04, // 82Hz * 2^-1.04 ≈ 40Hz
+      oscillator: { type: 'sine' },
+      envelope: { attack: 0.005, decay: 0.42, sustain: 0, release: 0.2, attackCurve: 'sine', decayCurve: 'exponential' },
+    }).connect(drumLp);
+    this.drum.volume.value = 2;
+
+    // Teak Rim: mellow hollow clave "tok", 640Hz -> 380Hz
+    const rimLp = new Tone.Filter(1800, 'lowpass').connect(master);
+    this.rim = new Tone.Synth({
+      oscillator: { type: 'sine' },
+      envelope: { attack: 0.002, decay: 0.11, sustain: 0, release: 0.05 },
+    }).connect(rimLp);
+    this.rim.volume.value = -3;
+
+    // Singing Bowl: C4 chord resonance (261/523/784Hz), smooth swell, long decay
+    const bowlLp = new Tone.Filter(2600, 'lowpass').connect(reverb);
+    bowlLp.connect(master);
+    this.bowl = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'sine' },
+      envelope: { attack: 0.07, decay: 1.2, sustain: 0.25, release: 2.6 },
+    }).connect(bowlLp);
+    this.bowl.volume.value = -9;
+
+    // Chime Bell: delicate high celeste raindrop
+    const chimeLp = new Tone.Filter(5200, 'lowpass').connect(reverb);
+    chimeLp.connect(master);
+    this.chime = new Tone.FMSynth({
+      harmonicity: 3.01,
+      modulationIndex: 1.4,
+      oscillator: { type: 'sine' },
+      modulation: { type: 'sine' },
+      envelope: { attack: 0.002, decay: 0.9, sustain: 0, release: 0.8 },
+      modulationEnvelope: { attack: 0.002, decay: 0.3, sustain: 0, release: 0.3 },
+    }).connect(chimeLp);
+    this.chime.volume.value = -14;
+
+    this.nodes.push(drumLp, rimLp, bowlLp, chimeLp, this.drum, this.rim, this.bowl, this.chime);
+    this.ready = true;
+  }
+
+  public async unlock(): Promise<void> {
+    await Tone.start();
+    this.init();
+  }
+
+  private trigger(row: number, time?: number): void {
+    const t = time ?? Tone.now() + 0.002;
+    if (row === 0) {
+      this.drum.triggerAttackRelease(82.4, 0.5, t, 0.9);
+    } else if (row === 1) {
+      this.rim.triggerAttack(640, t, 0.85);
+      this.rim.frequency.setValueAtTime(640, t);
+      this.rim.frequency.exponentialRampToValueAtTime(380, t + 0.07);
+    } else if (row === 2) {
+      this.bowl.triggerAttackRelease([261.63, 523.25, 784], 1.6, t, 0.6);
+    } else {
+      const note = CHIME_NOTES[this.chimeIdx++ % CHIME_NOTES.length];
+      this.chime.triggerAttackRelease(note, 0.6, t, 0.7);
+    }
+  }
+
+  public async preview(row: number): Promise<void> {
+    await this.unlock();
+    this.trigger(row);
+  }
+
+  public async start(
+    patternRef: { current: DuoPattern },
+    bpmRef: { current: number },
+    onStep: (step: number, rows: number[]) => void
+  ): Promise<void> {
+    await this.unlock();
+    this.stop();
+    const transport = Tone.getTransport();
+    this.playing = true;
+    this.step = 0;
+    transport.bpm.value = bpmRef.current;
+    this.eventId = transport.scheduleRepeat((time) => {
+      if (!this.playing) return;
+      if (Math.abs(transport.bpm.value - bpmRef.current) > 0.01) {
+        transport.bpm.value = bpmRef.current;
+      }
+      const s = this.step;
+      this.step = (s + 1) % DUO_STEPS;
+      const rows: number[] = [];
+      for (let r = 0; r < DUO_ROWS; r++) {
+        if (patternRef.current[r][s]) {
+          this.trigger(r, time);
+          rows.push(r);
+        }
+      }
+      Tone.getDraw().schedule(() => {
+        if (this.playing) onStep(s, rows);
+      }, time);
+    }, '8n');
+    transport.start('+0.05');
+  }
+
+  public stop(): void {
+    this.playing = false;
+    this.step = 0;
+    const transport = Tone.getTransport();
+    if (this.eventId !== null) {
+      transport.clear(this.eventId);
+      this.eventId = null;
+    }
+    transport.stop();
+    transport.position = 0;
+    Tone.getDraw().cancel();
+  }
+}
+
+export const duoAudio = new DuoAudioEngine();

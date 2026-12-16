@@ -27,7 +27,11 @@ import type {
   ScaleId,
   TimeSignatureId,
 } from '../types/band';
-import { bandAudio } from '../utils/audioEngine';
+import {
+  bandAudio,
+  createStarterDuoPattern,
+  duoAudio,
+} from '../utils/audioEngine';
 import {
   formatSongDuration,
   getMaxBarsForOneMinute,
@@ -37,8 +41,8 @@ import {
   TIME_SIGNATURE_LIST,
 } from '../utils/musicMath';
 import { BandCharacterSvg } from './BandCharacterSvg';
-import { BandStage } from './BandStage';
-import { SequencerGrid } from './SequencerGrid';
+import { BandStage, type StageThemeId } from './BandStage';
+import { DuoGrid, SequencerGrid } from './SequencerGrid';
 
 type ActiveDrawer = 'band' | 'settings' | null;
 
@@ -75,8 +79,32 @@ export function BandStudioShell() {
   );
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(null);
 
+  const [mode, setMode] = useState<'duo' | 'full'>('duo');
+  const [duoTheme, setDuoTheme] = useState<StageThemeId>('harbour');
+  const [duoPattern, setDuoPattern] = useState<boolean[][]>(() =>
+    createStarterDuoPattern()
+  );
+  const [duoBpm, setDuoBpm] = useState(100);
+  const [duoPlaying, setDuoPlaying] = useState(false);
+  const [duoStep, setDuoStep] = useState(0);
+  const [duoRowHits, setDuoRowHits] = useState<number[]>([0, 0, 0, 0]);
+  const duoPatternRef = useRef<boolean[][]>(duoPattern);
+  const duoBpmRef = useRef(duoBpm);
+
   const songRef = useRef<BandSong>(song);
   const tapTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    duoPatternRef.current = duoPattern;
+  }, [duoPattern]);
+
+  useEffect(() => {
+    duoBpmRef.current = duoBpm;
+  }, [duoBpm]);
+
+  useEffect(() => {
+    return () => duoAudio.stop();
+  }, []);
 
   useEffect(() => {
     songRef.current = song;
@@ -141,6 +169,56 @@ export function BandStudioShell() {
     }, 320);
   }, []);
 
+  const bumpDuoRows = useCallback((rows: number[]) => {
+    if (rows.length === 0) return;
+    setDuoRowHits((prev) => {
+      const next = [...prev];
+      for (const row of rows) next[row] += 1;
+      return next;
+    });
+  }, []);
+
+  const handleDuoTogglePlay = async () => {
+    if (duoPlaying) {
+      duoAudio.stop();
+      setDuoPlaying(false);
+      setDuoStep(0);
+      return;
+    }
+    bandAudio.stop();
+    setIsPlaying(false);
+    setDuoPlaying(true);
+    await duoAudio.start(duoPatternRef, duoBpmRef, (step, rows) => {
+      setDuoStep(step);
+      bumpDuoRows(rows);
+    });
+  };
+
+  const handleDuoToggleCell = (row: number, step: number) => {
+    const turningOn = !duoPattern[row][step];
+    if (turningOn) {
+      void duoAudio.preview(row);
+      bumpDuoRows([row]);
+    }
+    setDuoPattern((prev) =>
+      prev.map((r, ri) =>
+        ri === row ? r.map((v, si) => (si === step ? !v : v)) : r
+      )
+    );
+  };
+
+  const handleModeChange = (next: 'duo' | 'full') => {
+    if (next === mode) return;
+    duoAudio.stop();
+    bandAudio.stop();
+    setDuoPlaying(false);
+    setDuoStep(0);
+    setIsPlaying(false);
+    setCurrentStep(0);
+    setActiveInstruments([]);
+    setMode(next);
+  };
+
   const handleTogglePlay = async () => {
     if (isPlaying) {
       bandAudio.stop();
@@ -150,6 +228,8 @@ export function BandStudioShell() {
       return;
     }
 
+    duoAudio.stop();
+    setDuoPlaying(false);
     setIsPlaying(true);
     await bandAudio.start(songRef, (step, firingIds) => {
       setCurrentStep(step);
@@ -437,6 +517,7 @@ export function BandStudioShell() {
 
         <div className="flex items-center gap-2">
           {/* 1. Band Drawer Trigger */}
+          {mode === 'full' && (
           <button
             type="button"
             onClick={() =>
@@ -449,6 +530,7 @@ export function BandStudioShell() {
               {copy.band} ({enabledCount})
             </span>
           </button>
+          )}
 
           {/* 2. Settings Drawer Trigger */}
           <button
@@ -494,6 +576,10 @@ export function BandStudioShell() {
 
       {/* Top ~55%: Airy Pastel Rhythm Stage */}
       <BandStage
+        mode={mode}
+        duoTheme={duoTheme}
+        onDuoThemeChange={setDuoTheme}
+        duoRowHits={duoRowHits}
         locale={locale}
         song={song}
         selectedInstrument={selectedInstrument}
@@ -504,6 +590,23 @@ export function BandStudioShell() {
         onOpenBandDrawer={() => setActiveDrawer('band')}
       />
 
+      {mode === 'duo' ? (
+        <section className="shrink-0 bg-[#fafaf8] px-3 pb-4 pt-3 sm:px-6">
+          <div className="mx-auto max-w-4xl">
+            <DuoGrid
+              locale={locale}
+              pattern={duoPattern}
+              isPlaying={duoPlaying}
+              currentStep={duoStep}
+              bpm={duoBpm}
+              onTogglePlay={() => void handleDuoTogglePlay()}
+              onToggleCell={handleDuoToggleCell}
+              onBpmChange={setDuoBpm}
+            />
+          </div>
+        </section>
+      ) : (
+      <>
       {/* Bottom ~45%: Instrument Pills + Clean Circular-Dot Sequencer */}
       <section className="shrink-0 border-t border-slate-100 bg-[#fafaf8] px-3 pb-4 pt-3 sm:px-6 sm:pb-5">
         <div className="mx-auto max-w-6xl space-y-2.5">
@@ -568,6 +671,8 @@ export function BandStudioShell() {
           />
         </div>
       </section>
+      </>
+      )}
 
       {/* Band Drawer (10 HK Instrument Roster Toggle) */}
       {activeDrawer === 'band' && (
@@ -699,6 +804,34 @@ export function BandStudioShell() {
             </div>
 
             <div className="flex-1 space-y-5 overflow-y-auto p-5">
+              {/* Duo / Full Band Mode switch */}
+              <div className="rounded-2xl border border-rose-100 bg-rose-50/70 p-4">
+                <div className="mb-2 text-xs font-extrabold text-slate-700">
+                  {locale === 'zh' ? '模式' : 'Mode'}
+                </div>
+                <div className="flex gap-2">
+                  {(['duo', 'full'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => {
+                        handleModeChange(m);
+                        setActiveDrawer(null);
+                      }}
+                      className={`flex-1 rounded-xl px-3 py-2 text-xs font-extrabold transition-colors cursor-pointer ${
+                        mode === m
+                          ? 'bg-rose-500 text-white shadow-xs'
+                          : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {m === 'duo'
+                        ? locale === 'zh' ? '雙獅模式' : 'Duo Mode'
+                        : locale === 'zh' ? '全樂隊模式' : 'Full Band Mode'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Tempo Slider */}
               <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
                 <div className="mb-2 flex items-center justify-between text-xs font-extrabold text-slate-700">
