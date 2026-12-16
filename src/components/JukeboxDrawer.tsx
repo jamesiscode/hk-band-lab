@@ -1,0 +1,128 @@
+import { useState } from 'react';
+import { X } from 'lucide-react';
+import {
+  CLASSIC_PRESETS,
+  CREATIVE_LAB_PRESETS,
+  type MusicPreset,
+  type PresetCategory,
+} from '../data/demoSongs';
+import type { Locale } from '../types/band';
+
+const TAG_NAMES: Record<string, { en: string; zh: string }> = {
+  dizi: { en: 'Dizi', zh: '笛子' },
+  guzheng: { en: 'Guzheng', zh: '古箏' },
+  woodblock: { en: 'Woodblock', zh: '木魚' },
+  erhu: { en: 'Erhu', zh: '二胡' },
+  chinese_drum: { en: 'Chinese Drum', zh: '中國鼓' },
+  gong: { en: 'Gong', zh: '鑼' },
+  xylophone: { en: 'Xylophone', zh: '木琴' },
+  recorder: { en: 'Recorder', zh: '直笛' },
+  piano_melodica: { en: 'Piano/Melodica', zh: '鋼琴/口風琴' },
+  guitar_bass: { en: 'Guitar/Bass', zh: '結他/低音' },
+  triangle_tambourine: { en: 'Triangle/Tambourine', zh: '三角鐵/鈴鼓' },
+  singing_bowl: { en: 'Singing Bowl', zh: '頌缽' },
+  full_band: { en: 'Full East-West Band', zh: '中西全樂隊' },
+};
+
+const CATEGORIES: { id: PresetCategory; en: string; zh: string }[] = [
+  { id: 'cantonese', en: 'Cantonese', zh: '粵語' },
+  { id: 'chinese', en: 'Chinese', zh: '中國' },
+  { id: 'western', en: 'Western', zh: '西洋' },
+  { id: 'celebration', en: 'Celebration', zh: '慶祝' },
+];
+
+interface Props {
+  open: boolean;
+  locale: Locale;
+  currentId: string | null;
+  onClose: () => void;
+  onSelect: (preset: MusicPreset) => void;
+}
+
+export function JukeboxDrawer({ open, locale, currentId, onClose, onSelect }: Props) {
+  const [tab, setTab] = useState<'classic' | 'creative_lab'>('classic');
+  const [cat, setCat] = useState<PresetCategory | 'all'>('all');
+  if (!open) return null;
+  const zh = locale === 'zh';
+  const classics = CLASSIC_PRESETS.filter((p) => cat === 'all' || p.category === cat);
+  const list = tab === 'classic' ? classics : CREATIVE_LAB_PRESETS;
+  const pill = (active: boolean) =>
+    `rounded-full px-3 py-1 text-xs font-extrabold cursor-pointer transition-colors ${
+      active ? 'bg-amber-500 text-white' : 'border border-slate-200 bg-white text-slate-600 hover:bg-amber-50'
+    }`;
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30" onClick={onClose}>
+      <aside
+        className="flex h-full w-full max-w-md flex-col bg-white shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-label="Jukebox"
+      >
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+          <h2 className="text-base font-extrabold text-slate-900">🎵 {zh ? '音樂庫 Jukebox' : 'Jukebox 音樂庫'}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-full p-1.5 hover:bg-slate-100 cursor-pointer">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex gap-2 px-4 pt-3">
+          <button type="button" onClick={() => setTab('classic')} className={`flex-1 ${pill(tab === 'classic')}`}>
+            🏮 {zh ? '經典歌曲' : 'Classic Songs'} ({CLASSIC_PRESETS.length})
+          </button>
+          <button type="button" onClick={() => setTab('creative_lab')} className={`flex-1 ${pill(tab === 'creative_lab')}`}>
+            🎨 {zh ? '創意實驗室' : 'Creative Labs'} ({CREATIVE_LAB_PRESETS.length})
+          </button>
+        </div>
+
+        {tab === 'classic' && (
+          <div className="flex flex-wrap gap-1.5 px-4 pt-3">
+            <button type="button" onClick={() => setCat('all')} className={pill(cat === 'all')}>
+              {zh ? '全部' : 'All'}
+            </button>
+            {CATEGORIES.map((c) => (
+              <button key={c.id} type="button" onClick={() => setCat(c.id)} className={pill(cat === c.id)}>
+                {zh ? c.zh : c.en}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <ul className="flex-1 space-y-2 overflow-y-auto p-4">
+          {list.map((p) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                onClick={() => onSelect(p)}
+                className={`w-full rounded-2xl border p-3 text-left transition-colors cursor-pointer hover:bg-amber-50 ${
+                  currentId === p.id ? 'border-amber-400 bg-amber-50' : 'border-slate-200 bg-white'
+                }`}
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-sm font-extrabold text-slate-900">
+                    《{p.title.zh}》 <span className="text-xs font-semibold text-slate-500">{p.title.en}</span>
+                  </span>
+                  <span className="shrink-0 text-[11px] font-bold text-slate-400">
+                    {p.defaultBpm} BPM · {p.timeSignature}
+                  </span>
+                </div>
+                {p.type === 'creative_lab' && (
+                  <>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {p.featuredInstruments?.map((t) => (
+                        <span key={t} className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">
+                          {TAG_NAMES[t] ? (zh ? TAG_NAMES[t].zh : TAG_NAMES[t].en) : t}
+                        </span>
+                      ))}
+                    </div>
+                    <p className="mt-1 text-xs font-semibold text-slate-500">{zh ? p.description?.zh : p.description?.en}</p>
+                  </>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </aside>
+    </div>
+  );
+}

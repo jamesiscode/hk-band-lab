@@ -40,6 +40,10 @@ import {
   TIME_SIGNATURES,
   TIME_SIGNATURE_LIST,
 } from '../utils/musicMath';
+import { JukeboxDrawer } from './JukeboxDrawer';
+import { BadgesModal } from './BadgesModal';
+import { buildTrackPatterns, type MusicPreset } from '../data/demoSongs';
+import { recordBadgeEvent, type BadgeDef } from '../data/badges';
 import { BandCharacterSvg } from './BandCharacterSvg';
 import { BandStage, type StageThemeId } from './BandStage';
 import { DuoGrid, SequencerGrid } from './SequencerGrid';
@@ -92,6 +96,99 @@ export function BandStudioShell() {
   const duoBpmRef = useRef(duoBpm);
 
   const songRef = useRef<BandSong>(song);
+  const [jukeboxOpen, setJukeboxOpen] = useState(false);
+  const [badgesOpen, setBadgesOpen] = useState(false);
+  const [currentPresetId, setCurrentPresetId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3500);
+  }, []);
+
+  const announceBadges = useCallback(
+    (fresh: BadgeDef[]) => {
+      if (fresh.length === 0) return;
+      const b = fresh[0];
+      showToast(`🏆 ${locale === 'zh' ? '解鎖徽章' : 'Badge unlocked'}: ${b.emoji} ${locale === 'zh' ? b.title.zh : b.title.en}`);
+    },
+    [locale, showToast]
+  );
+
+  useEffect(() => {
+    announceBadges(recordBadgeEvent({ type: 'stage', value: duoTheme }));
+  }, [duoTheme, announceBadges]);
+
+  useEffect(() => {
+    const value = mode === 'duo' ? duoBpm : song.bpm;
+    announceBadges(recordBadgeEvent({ type: 'bpm', value }));
+  }, [mode, duoBpm, song.bpm, announceBadges]);
+
+  useEffect(() => {
+    if (isPlaying || duoPlaying) announceBadges(recordBadgeEvent({ type: 'play' }));
+  }, [isPlaying, duoPlaying, announceBadges]);
+
+  const handleSelectPreset = async (p: MusicPreset) => {
+    duoAudio.stop();
+    bandAudio.stop();
+    setDuoPlaying(false);
+    setDuoStep(0);
+    setIsPlaying(false);
+    setCurrentStep(0);
+    setActiveInstruments([]);
+    setCurrentPresetId(p.id);
+    setDuoTheme(p.recommendedStage);
+    setJukeboxOpen(false);
+
+    const nextDuo = p.duoPattern.map((r) => [...r]);
+    duoPatternRef.current = nextDuo;
+    duoBpmRef.current = p.defaultBpm;
+    setDuoPattern(nextDuo);
+    setDuoBpm(p.defaultBpm);
+
+    const stepsPerBar = TIME_SIGNATURES[p.timeSignature].stepsPerBar;
+    const bars = Math.max(1, Math.min(Math.round(16 / stepsPerBar), getMaxBarsForOneMinute(p.defaultBpm, p.timeSignature)));
+    const patterns = buildTrackPatterns(p, stepsPerBar, bars);
+    const base = createStarterSong();
+    const tracks = { ...base.tracks };
+    for (const id of Object.keys(tracks) as InstrumentId[]) {
+      const pat = patterns[id];
+      tracks[id] = { ...tracks[id], enabled: !!pat, muted: false, solo: false, pattern: pat ?? {} };
+    }
+    const nextSong: BandSong = {
+      ...base,
+      id: p.id,
+      titleEn: p.title.en,
+      titleZh: p.title.zh,
+      bpm: p.defaultBpm,
+      timeSignature: p.timeSignature,
+      scale: p.scale,
+      bars,
+      masterVolume: song.masterVolume,
+      tracks,
+    };
+    songRef.current = nextSong;
+    setSong(nextSong);
+
+    announceBadges(recordBadgeEvent({ type: 'preset', presetType: p.type, category: p.category }));
+    showToast(`🎶 ${locale === 'zh' ? '正在播放' : 'Now Playing'}: 《${locale === 'zh' ? p.title.zh : p.title.en}》`);
+
+    if (mode === 'duo') {
+      setDuoPlaying(true);
+      await duoAudio.start(duoPatternRef, duoBpmRef, (step, rows) => {
+        setDuoStep(step);
+        bumpDuoRows(rows);
+      });
+    } else {
+      setIsPlaying(true);
+      await bandAudio.start(songRef, (step, firingIds) => {
+        setCurrentStep(step);
+        setActiveInstruments(firingIds);
+      });
+    }
+  };
   const tapTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -532,6 +629,22 @@ export function BandStudioShell() {
           </button>
           )}
 
+          <button
+            type="button"
+            onClick={() => setJukeboxOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 to-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-xs hover:opacity-90 cursor-pointer"
+          >
+            🎵 <span>Jukebox / 音樂庫</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBadgesOpen(true)}
+            aria-label="Badges"
+            className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-800 hover:bg-amber-100 cursor-pointer"
+          >
+            🏆 <span className="hidden sm:inline">Badges</span>
+          </button>
+
           {/* 2. Settings Drawer Trigger */}
           <button
             type="button"
@@ -573,6 +686,20 @@ export function BandStudioShell() {
           </button>
         </div>
       </header>
+
+      <JukeboxDrawer
+        open={jukeboxOpen}
+        locale={locale}
+        currentId={currentPresetId}
+        onClose={() => setJukeboxOpen(false)}
+        onSelect={(p) => void handleSelectPreset(p)}
+      />
+      <BadgesModal open={badgesOpen} locale={locale} onClose={() => setBadgesOpen(false)} />
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-full bg-slate-900 px-5 py-2.5 text-sm font-extrabold text-white shadow-lg" role="status">
+          {toast}
+        </div>
+      )}
 
       {/* Top ~55%: Airy Pastel Rhythm Stage */}
       <BandStage
