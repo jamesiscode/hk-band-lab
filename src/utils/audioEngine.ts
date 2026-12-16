@@ -644,14 +644,12 @@ export function createStarterDuoPattern(): DuoPattern {
   return p;
 }
 
-const CHIME_NOTES = ['C6', 'D6', 'E6', 'G6', 'A6'];
 
 export class DuoAudioEngine {
   private ready = false;
   private playing = false;
   private eventId: number | null = null;
   private step = 0;
-  private chimeIdx = 0;
   private nodes: Array<{ dispose: () => void }> = [];
   private drum!: Tone.MembraneSynth;
   private rim!: Tone.Synth;
@@ -723,9 +721,9 @@ export class DuoAudioEngine {
       this.rim.frequency.setValueAtTime(640, t);
       this.rim.frequency.exponentialRampToValueAtTime(380, t + 0.07);
     } else if (row === 2) {
-      this.bowl.triggerAttackRelease([261.63, 523.25, 784], 1.6, t, 0.6);
+      this.bowl.triggerAttackRelease([261.63, 523.25, 784.88], 1.6, t, 0.6);
     } else {
-      const note = CHIME_NOTES[this.chimeIdx++ % CHIME_NOTES.length];
+      const note = 784;
       this.chime.triggerAttackRelease(note, 0.6, t, 0.7);
     }
   }

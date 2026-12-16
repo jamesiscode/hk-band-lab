@@ -249,81 +249,51 @@ interface PopSpec {
   top: string;
 }
 
-const DRUM_IDLE = '/assets/lion-drum-idle.webp';
-const DRUM_HIT = '/assets/lion-drum-hit.webp';
-const GONG_IDLE = '/assets/lion-gong-idle.webp';
-const GONG_HIT = '/assets/lion-gong-hit.webp';
-
-// Pop-out anchors (percent of each character box)
+// Pop-out anchors (percent of each puppet box)
 const DRUM_POPS: PopSpec[] = [
-  { row: 0, icon: '🥁', left: '66%', top: '40%' }, // above drum center
-  { row: 1, icon: '🪵', left: '84%', top: '52%' }, // over drum rim
+  { row: 0, icon: '🥁', left: '46%', top: '44%' }, // above drum center
+  { row: 1, icon: '🪵', left: '66%', top: '44%' }, // above teak rim
 ];
 const GONG_POPS: PopSpec[] = [
-  { row: 2, icon: '🔔', left: '20%', top: '26%' }, // over brass bowl
-  { row: 3, icon: '✨', left: '82%', top: '8%' }, // over chime bell
+  { row: 2, icon: '🔔', left: '73%', top: '50%' }, // above singing bowl
+  { row: 3, icon: '✨', left: '13%', top: '34%' }, // above chime bell
 ];
 
-const FLOOR_SHADOW = 'drop-shadow(0 14px 10px rgba(0,0,0,0.45))';
-const HIT_MS = 120;
+function FloorShadow({ cx, cy }: { cx: number; cy: number }) {
+  return <ellipse cx={cx} cy={cy} rx="65" ry="12" fill="rgba(0,0,0,0.35)" filter="url(#duo-blur)" />;
+}
 
-const fullImg: React.CSSProperties = {
-  position: 'absolute',
-  left: 0,
-  top: 0,
-  height: '100%',
-  width: 'auto',
-  maxWidth: 'none',
-  userSelect: 'none',
-  pointerEvents: 'none',
-};
-
-/** Full intact sprite, anchored to the floor. Hit = brief sprite swap + squash. */
-function ToyLion({
-  idleSrc,
-  hitSrc,
-  pops,
+/** Arm that pivots on its shoulder. Rest = raised, strike = instant drop (0ms). */
+function Arm({
   hits,
-  label,
-  style,
+  shoulder,
+  rest,
+  anim,
+  children,
 }: {
-  idleSrc: string;
-  hitSrc: string;
-  pops: PopSpec[];
-  hits: number[];
-  label: string;
-  style?: React.CSSProperties;
+  hits: number;
+  shoulder: [number, number];
+  rest: number;
+  anim: string;
+  children: React.ReactNode;
 }) {
-  const total = pops.reduce((sum, pop) => sum + (hits[pop.row] ?? 0), 0);
   return (
-    <div
-      role="img"
-      aria-label={label}
-      style={{ position: 'absolute', filter: FLOOR_SHADOW, ...style }}
+    <g
+      key={`arm-${hits}`}
+      style={{
+        transformOrigin: `${shoulder[0]}px ${shoulder[1]}px`,
+        transform: `rotate(${rest}deg)`,
+        animation: hits > 0 ? `${anim} 260ms ease-out` : undefined,
+      }}
     >
-      <div
-        key={`body-${total}`}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          transformOrigin: '50% 100%',
-          animation: total > 0 ? `duo-squash ${HIT_MS}ms ease-out` : undefined,
-        }}
-      >
-        <img src={idleSrc} alt="" draggable={false} style={fullImg} />
-        {/* Hit sprite stays mounted (preloaded); keyed animation flashes it */}
-        <img
-          key={`hit-${total}`}
-          src={hitSrc}
-          alt=""
-          draggable={false}
-          style={{
-            ...fullImg,
-            opacity: 0,
-            animation: total > 0 ? `duo-hit ${HIT_MS}ms steps(1, end)` : undefined,
-          }}
-        />
-      </div>
+      {children}
+    </g>
+  );
+}
+
+function Pops({ pops, hits }: { pops: PopSpec[]; hits: number[] }) {
+  return (
+    <>
       {pops.map((pop) => {
         const n = hits[pop.row] ?? 0;
         if (n === 0) return null;
@@ -338,13 +308,191 @@ function ToyLion({
               fontSize: 'clamp(22px, 4vw, 44px)',
               lineHeight: 1,
               pointerEvents: 'none',
-              animation: 'duo-pop 250ms ease-out forwards',
+              animation: 'duo-pop 600ms ease-out forwards',
             }}
           >
             {pop.icon}
           </span>
         );
       })}
+    </>
+  );
+}
+
+function Defs({ id, c1, c2, c3 }: { id: string; c1: string; c2: string; c3: string }) {
+  return (
+    <defs>
+      <filter id="duo-blur" x="-30%" y="-100%" width="160%" height="300%">
+        <feGaussianBlur stdDeviation="4" />
+      </filter>
+      <radialGradient id={`${id}-fur`} cx="38%" cy="30%" r="75%">
+        <stop offset="0%" stopColor={c1} />
+        <stop offset="55%" stopColor={c2} />
+        <stop offset="100%" stopColor={c3} />
+      </radialGradient>
+      <radialGradient id={`${id}-wood`} cx="35%" cy="30%" r="80%">
+        <stop offset="0%" stopColor="#d9954f" />
+        <stop offset="60%" stopColor="#a8622a" />
+        <stop offset="100%" stopColor="#6b3a17" />
+      </radialGradient>
+      <radialGradient id={`${id}-skin`} cx="40%" cy="35%" r="70%">
+        <stop offset="0%" stopColor="#fff6e0" />
+        <stop offset="100%" stopColor="#e9cf9e" />
+      </radialGradient>
+      <radialGradient id={`${id}-gold`} cx="35%" cy="30%" r="75%">
+        <stop offset="0%" stopColor="#fff1a8" />
+        <stop offset="55%" stopColor="#f5b82e" />
+        <stop offset="100%" stopColor="#b9770e" />
+      </radialGradient>
+    </defs>
+  );
+}
+
+function CubFace({ cx, cy, id, cheek }: { cx: number; cy: number; id: string; cheek: string }) {
+  return (
+    <g>
+      <ellipse cx={cx - 14} cy={cy - 26} rx="20" ry="11" fill="#ffffff" opacity="0.35" />
+      <ellipse cx={cx} cy={cy + 12} rx="22" ry="16" fill={`url(#${id}-skin)`} />
+      <circle cx={cx - 27} cy={cy + 10} r="8" fill={cheek} opacity="0.7" />
+      <circle cx={cx + 27} cy={cy + 10} r="8" fill={cheek} opacity="0.7" />
+      <path d={`M${cx - 26} ${cy - 2} q9 -11 18 0`} stroke="#3b1d12" strokeWidth="4.5" fill="none" strokeLinecap="round" />
+      <path d={`M${cx + 8} ${cy - 2} q9 -11 18 0`} stroke="#3b1d12" strokeWidth="4.5" fill="none" strokeLinecap="round" />
+      <ellipse cx={cx} cy={cy + 6} rx="6" ry="4.5" fill="#5a2a22" />
+      <path
+        d={`M${cx} ${cy + 10} v4 M${cx} ${cy + 14} q-8 8 -15 0 M${cx} ${cy + 14} q8 8 15 0`}
+        stroke="#5a2a22"
+        strokeWidth="3"
+        fill="none"
+        strokeLinecap="round"
+      />
+    </g>
+  );
+}
+
+function DrummerPuppet({ hits }: { hits: number[] }) {
+  const id = 'dr';
+  const left = hits[0] ?? 0;
+  const right = hits[1] ?? 0;
+  return (
+    <>
+      <svg viewBox="0 0 400 320" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }}>
+        <Defs id={id} c1="#ff7b6b" c2="#e03828" c3="#ad1b0e" />
+        <FloorShadow cx={200} cy={298} />
+        {/* Stationary body */}
+        <ellipse cx="200" cy="215" rx="56" ry="64" fill={`url(#${id}-fur)`} />
+        <ellipse cx="200" cy="225" rx="34" ry="42" fill={`url(#${id}-skin)`} opacity="0.85" />
+        {/* Head with ears */}
+        <circle cx="152" cy="64" r="20" fill={`url(#${id}-fur)`} />
+        <circle cx="152" cy="64" r="10" fill="#ffb3a8" />
+        <circle cx="248" cy="64" r="20" fill={`url(#${id}-fur)`} />
+        <circle cx="248" cy="64" r="10" fill="#ffb3a8" />
+        <circle cx="200" cy="108" r="56" fill="#8e1408" opacity="0.55" />
+        <circle cx="200" cy="106" r="50" fill={`url(#${id}-fur)`} />
+        <CubFace cx={200} cy={104} id={id} cheek="#ff9d92" />
+        {/* Chinese drum */}
+        <rect x="130" y="240" width="140" height="52" rx="12" fill={`url(#${id}-wood)`} />
+        <ellipse cx="200" cy="292" rx="70" ry="10" fill="#6b3a17" />
+        <rect x="130" y="256" width="140" height="6" fill="#d4342a" opacity="0.8" />
+        <rect x="130" y="276" width="140" height="6" fill="#d4342a" opacity="0.8" />
+        <ellipse cx="200" cy="240" rx="70" ry="16" fill={`url(#${id}-skin)`} />
+        <ellipse cx="200" cy="240" rx="70" ry="16" fill="none" stroke="#7a4a1d" strokeWidth="7" />
+        <ellipse cx="190" cy="237" rx="30" ry="5" fill="#ffffff" opacity="0.4" />
+        {/* Row 0: left arm, drum center */}
+        <Arm hits={left} shoulder={[156, 178]} rest={-70} anim="duo-strike-l">
+          <path d="M156 178 L184 222" stroke={`#e03828`} strokeWidth="17" strokeLinecap="round" />
+          <path d="M156 176 L182 218" stroke="#ff7b6b" strokeWidth="6" strokeLinecap="round" opacity="0.7" />
+          <line x1="184" y1="222" x2="198" y2="240" stroke="#8a5424" strokeWidth="5" strokeLinecap="round" />
+          <circle cx="198" cy="240" r="5.5" fill="#c68642" />
+          <circle cx="184" cy="222" r="10" fill="#ff7b6b" />
+        </Arm>
+        {/* Row 1: right arm, teak rim */}
+        <Arm hits={right} shoulder={[244, 178]} rest={-70} anim="duo-strike-r">
+          <path d="M244 178 L262 222" stroke="#e03828" strokeWidth="17" strokeLinecap="round" />
+          <path d="M243 176 L260 218" stroke="#ff7b6b" strokeWidth="6" strokeLinecap="round" opacity="0.7" />
+          <line x1="262" y1="222" x2="268" y2="240" stroke="#8a5424" strokeWidth="5" strokeLinecap="round" />
+          <circle cx="268" cy="240" r="5.5" fill="#c68642" />
+          <circle cx="262" cy="222" r="10" fill="#ff7b6b" />
+        </Arm>
+      </svg>
+      <Pops pops={DRUM_POPS} hits={hits} />
+    </>
+  );
+}
+
+function GongBuddyPuppet({ hits }: { hits: number[] }) {
+  const id = 'gb';
+  const bowl = hits[2] ?? 0;
+  const chime = hits[3] ?? 0;
+  return (
+    <>
+      <svg viewBox="0 0 380 300" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }}>
+        <Defs id={id} c1="#7ee8bd" c2="#34d399" c3="#059669" />
+        <FloorShadow cx={170} cy={284} />
+        <FloorShadow cx={292} cy={284} />
+        {/* Chime stand */}
+        <rect x="26" y="50" width="8" height="234" rx="4" fill={`url(#${id}-wood)`} />
+        <rect x="26" y="50" width="70" height="8" rx="4" fill={`url(#${id}-wood)`} />
+        <line x1="62" y1="58" x2="62" y2="106" stroke="#b9770e" strokeWidth="2.5" />
+        <g style={{ transformOrigin: '62px 58px', animation: chime > 0 ? 'duo-swing 600ms ease-out' : undefined }} key={`bell-${chime}`}>
+          <path d="M44 150 Q44 106 62 106 Q80 106 80 150 Z" fill={`url(#${id}-gold)`} />
+          <rect x="42" y="148" width="40" height="7" rx="3.5" fill="#b9770e" />
+          <circle cx="62" cy="160" r="6" fill={`url(#${id}-gold)`} />
+        </g>
+        {/* Body */}
+        <ellipse cx="170" cy="214" rx="48" ry="58" fill={`url(#${id}-fur)`} />
+        <ellipse cx="170" cy="222" rx="28" ry="38" fill="#fff3c9" opacity="0.85" />
+        <ellipse cx="140" cy="268" rx="20" ry="12" fill={`url(#${id}-fur)`} />
+        <ellipse cx="200" cy="268" rx="20" ry="12" fill={`url(#${id}-fur)`} />
+        {/* Head */}
+        <circle cx="130" cy="82" r="16" fill={`url(#${id}-fur)`} />
+        <circle cx="130" cy="82" r="8" fill="#fcd34d" />
+        <circle cx="210" cy="82" r="16" fill={`url(#${id}-fur)`} />
+        <circle cx="210" cy="82" r="8" fill="#fcd34d" />
+        <circle cx="170" cy="118" r="48" fill="#f5b82e" opacity="0.9" />
+        <circle cx="170" cy="117" r="42" fill={`url(#${id}-fur)`} />
+        <CubFace cx={170} cy={116} id={id} cheek="#fbbf9a" />
+        {/* Singing bowl on dark wood stand */}
+        <rect x="248" y="262" width="88" height="22" rx="6" fill="#3b2314" />
+        <rect x="256" y="250" width="72" height="16" rx="6" fill="#4d2e1a" />
+        <path d="M250 214 Q292 276 334 214 Z" fill={`url(#${id}-gold)`} />
+        <ellipse cx="292" cy="214" rx="42" ry="9" fill="#8a5a12" />
+        <ellipse cx="292" cy="214" rx="42" ry="9" fill="none" stroke="#ffe27a" strokeWidth="3" />
+        <ellipse cx="278" cy="230" rx="14" ry="5" fill="#ffffff" opacity="0.35" />
+        {/* Row 2: left arm with padded mallet -> bowl */}
+        <Arm hits={bowl} shoulder={[205, 178]} rest={-65} anim="duo-strike-l">
+          <path d="M205 178 L236 200" stroke="#34d399" strokeWidth="16" strokeLinecap="round" />
+          <path d="M205 176 L234 196" stroke="#7ee8bd" strokeWidth="5" strokeLinecap="round" opacity="0.7" />
+          <circle cx="236" cy="200" r="9" fill="#7ee8bd" />
+          <line x1="236" y1="200" x2="258" y2="210" stroke="#8a5424" strokeWidth="4.5" strokeLinecap="round" />
+          <circle cx="262" cy="212" r="8" fill="#fbf2dc" stroke="#d9c79c" strokeWidth="2" />
+        </Arm>
+        {/* Row 3: right arm -> chime bell */}
+        <Arm hits={chime} shoulder={[135, 178]} rest={55} anim="duo-strike-c">
+          <path d="M135 178 L98 168" stroke="#34d399" strokeWidth="16" strokeLinecap="round" />
+          <path d="M135 175 L100 165" stroke="#7ee8bd" strokeWidth="5" strokeLinecap="round" opacity="0.7" />
+          <circle cx="96" cy="168" r="9" fill="#7ee8bd" />
+          <line x1="96" y1="168" x2="80" y2="160" stroke="#8a5424" strokeWidth="4.5" strokeLinecap="round" />
+          <circle cx="78" cy="158" r="5" fill="#f5b82e" />
+        </Arm>
+      </svg>
+      <Pops pops={GONG_POPS} hits={hits} />
+    </>
+  );
+}
+
+/** Stationary 3D-clay puppet: only the arms move on a hit. */
+function ToyPuppet({
+  label,
+  style,
+  children,
+}: {
+  label: string;
+  style: React.CSSProperties;
+  children: React.ReactNode;
+}) {
+  return (
+    <div role="img" aria-label={label} style={{ position: 'absolute', ...style }}>
+      {children}
     </div>
   );
 }
@@ -363,9 +511,11 @@ function DuoStage({ locale, theme, onThemeChange, rowHits }: DuoStageProps) {
       className="flex flex-col gap-2 bg-[#14110f] px-3 pb-3 pt-2 sm:px-6"
     >
       <style>{`
-        @keyframes duo-pop { 0% { opacity: 1; transform: translateY(0) scale(1.15); } 100% { opacity: 0; transform: translateY(-34px) scale(1); } }
-        @keyframes duo-hit { 0%, 99.9% { opacity: 1; } 100% { opacity: 0; } }
-        @keyframes duo-squash { 0% { transform: scale(1.03, 0.96); } 100% { transform: scale(1, 1); } }
+        @keyframes duo-pop { 0% { opacity: 1; transform: translateY(0) scale(1.15); } 100% { opacity: 0; transform: translateY(-28px) scale(1); } }
+        @keyframes duo-strike-l { 0%, 55% { transform: rotate(0deg); } 100% { transform: rotate(-70deg); } }
+        @keyframes duo-strike-r { 0%, 55% { transform: rotate(0deg); } 100% { transform: rotate(-70deg); } }
+        @keyframes duo-strike-c { 0%, 55% { transform: rotate(0deg); } 100% { transform: rotate(55deg); } }
+        @keyframes duo-swing { 0% { transform: rotate(10deg); } 30% { transform: rotate(-8deg); } 60% { transform: rotate(4deg); } 100% { transform: rotate(0deg); } }
       `}</style>
       <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-center gap-1.5">
         {STAGE_THEMES.map((t) => (
@@ -398,22 +548,18 @@ function DuoStage({ locale, theme, onThemeChange, rowHits }: DuoStageProps) {
             }`}
           />
         ))}
-        <ToyLion
-          idleSrc={DRUM_IDLE}
-          hitSrc={DRUM_HIT}
-          pops={DRUM_POPS}
-          hits={rowHits}
+        <ToyPuppet
           label="Big Lion Drummer"
-          style={{ left: '3%', bottom: '3%', height: '72%', aspectRatio: '611 / 600', zIndex: 2 }}
-        />
-        <ToyLion
-          idleSrc={GONG_IDLE}
-          hitSrc={GONG_HIT}
-          pops={GONG_POPS}
-          hits={rowHits}
+          style={{ left: '4%', bottom: '3%', height: '72%', aspectRatio: '400 / 320', zIndex: 2 }}
+        >
+          <DrummerPuppet hits={rowHits} />
+        </ToyPuppet>
+        <ToyPuppet
           label="Little Lion Gong Buddy"
-          style={{ right: '2%', bottom: '3%', height: '58%', aspectRatio: '827 / 600', zIndex: 2 }}
-        />
+          style={{ right: '3%', bottom: '3%', height: '60%', aspectRatio: '380 / 300', zIndex: 2 }}
+        >
+          <GongBuddyPuppet hits={rowHits} />
+        </ToyPuppet>
       </div>
     </section>
   );
