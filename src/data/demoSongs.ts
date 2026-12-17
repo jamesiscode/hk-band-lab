@@ -19,6 +19,10 @@ export interface MusicPreset {
   melody?: (string | null)[];
   /** Per-instrument 32-step on/off patterns for full band mode */
   fullBandPattern?: Record<string, boolean[]>;
+  /** Custom 32-step melodic note arrays per instrument */
+  bandMelodies?: Partial<Record<InstrumentId, (string | null)[]>>;
+  /** Custom 32-step percussion row hits per instrument (0 = primary/center, 1 = secondary/rim) */
+  bandPercussion?: Partial<Record<InstrumentId, Record<number, number[]>>>;
   description?: { en: string; zh: string };
 }
 
@@ -141,6 +145,8 @@ interface LabSpec {
   bpm: number;
   stage: StageId;
   pat: boolean[][];
+  bandMelodies?: Partial<Record<InstrumentId, (string | null)[]>>;
+  bandPercussion?: Partial<Record<InstrumentId, Record<number, number[]>>>;
   descEn: string;
   descZh: string;
 }
@@ -151,6 +157,26 @@ const ALL_INSTRUMENTS: InstrumentId[] = [
 ];
 
 const MELODIC_ON_BELL: InstrumentId[] = ['xylophone', 'recorder', 'erhu', 'dizi'];
+
+function perc(row0: number[], row1: number[] = []): Record<number, number[]> {
+  const out: Record<number, number[]> = {};
+  for (const s of row0) {
+    if (s >= 0 && s < 32) out[s] = [0];
+  }
+  for (const s of row1) {
+    if (s < 0 || s >= 32) continue;
+    out[s] = out[s] ? [...out[s], 1] : [1];
+  }
+  return out;
+}
+
+function altPerc(hits: number[]): Record<number, number[]> {
+  const out: Record<number, number[]> = {};
+  hits.forEach((s, idx) => {
+    if (s >= 0 && s < 32) out[s] = [idx % 2];
+  });
+  return out;
+}
 
 /** Derive a 32-step full band layout from a duo pattern + a list of instruments. */
 export function deriveFullBand(duoPattern: boolean[][], inst: InstrumentId[]): Record<string, boolean[]> {
@@ -177,20 +203,226 @@ const lab = (s: LabSpec): MusicPreset => ({
   recommendedStage: s.stage,
   duoPattern: s.pat,
   fullBandPattern: deriveFullBand(s.pat, s.inst),
+  bandMelodies: s.bandMelodies,
+  bandPercussion: s.bandPercussion,
   description: { en: s.descEn, zh: s.descZh },
 });
 
 const LABS: LabSpec[] = [
-  { id: 'lab_lingnan', en: 'Lingnan Tea House', zh: '嶺南茶座', inst: ['dizi', 'guzheng', 'woodblock'], tags: ['dizi', 'guzheng', 'woodblock'], ts: '4/4', scale: 'pentatonic', bpm: 94, stage: 'nightmarket', pat: duo(rep([0, 6, 8]), rep([4, 12, 14]), [0, 16], rep([0, 3, 4, 7, 8, 11, 12])), descEn: 'Bamboo flute and zither sip tea with a clip-clop woodblock.', descZh: '笛聲配古箏，木魚輕敲，如在茶座品茗。' },
-  { id: 'lab_star_ferry', en: 'Star Ferry Stroll', zh: '天星漫步', inst: ['piano_melodica', 'guitar_bass', 'triangle_tambourine'], tags: ['piano_melodica', 'guitar_bass', 'triangle_tambourine'], ts: '4/4', scale: 'major', bpm: 102, stage: 'harbour', pat: duo(rep([0, 6, 8, 14]), rep([4, 12]), rep([0, 8]), rep([2, 4, 7, 10, 12, 15])), descEn: 'A breezy melodica ride across the harbour.', descZh: '口風琴與結他，伴你乘天星小輪過海。' },
-  { id: 'lab_lion_fest', en: 'Lion Dance Celebration', zh: '醒獅賀歲', inst: ['chinese_drum', 'woodblock'], tags: ['chinese_drum', 'gong', 'woodblock'], ts: '2/4', scale: 'pentatonic', bpm: 118, stage: 'fireworks', pat: duo(rep([0, 1, 2, 4, 6, 8, 9, 10, 12, 14]), rep([3, 7, 11, 15]), rep([0, 8]), []), descEn: 'Thundering drums, gongs and claves for the lion dance!', descZh: '鼓、鑼、響板齊鳴，醒獅賀新年！' },
-  { id: 'lab_bamboo', en: 'Bamboo Whispers', zh: '竹林清風', inst: ['dizi', 'erhu', 'xylophone'], tags: ['dizi', 'erhu', 'xylophone'], ts: '4/4', scale: 'pentatonic', bpm: 86, stage: 'harbour', pat: duo([0, 16], [8, 24], rep([0, 8]), rep([0, 2, 5, 6, 8, 10, 13, 14])), descEn: 'Flute and erhu sway like bamboo in the wind.', descZh: '笛子與二胡，像竹林隨風輕搖。' },
-  { id: 'lab_recess', en: 'Classroom Recess Jam', zh: '小息狂想曲', inst: ['recorder', 'xylophone', 'triangle_tambourine'], tags: ['recorder', 'xylophone', 'triangle_tambourine'], ts: '2/4', scale: 'major', bpm: 124, stage: 'tram', pat: duo(rep([0, 4, 8, 12]), rep([2, 6, 10, 14]), rep([1, 5, 9, 13]), rep([0, 1, 3, 4, 6, 8, 9, 11, 12, 14])), descEn: 'Bouncy recorder and xylophone playground fun!', descZh: '直笛、木琴與鈴鼓，小息操場玩樂時間！' },
-  { id: 'lab_tram_lofi', en: 'Tram Bell Reverie', zh: '叮叮漫遊', inst: ['triangle_tambourine', 'piano_melodica', 'guzheng'], tags: ['triangle_tambourine', 'piano_melodica', 'guzheng'], ts: '4/4', scale: 'pentatonic', bpm: 90, stage: 'tram', pat: duo(rep([0, 10]), rep([6, 14]), rep([0, 8]), rep([2, 6, 11, 15])), descEn: 'Ding ding! A dreamy ride on the old tram.', descZh: '叮叮聲中，輕鬆漫遊舊電車。' },
-  { id: 'lab_silk_wood', en: 'Silk & Wood Groove', zh: '絲竹新聲', inst: ['erhu', 'guzheng', 'chinese_drum'], tags: ['erhu', 'guzheng', 'chinese_drum'], ts: '2/4', scale: 'pentatonic', bpm: 116, stage: 'nightmarket', pat: duo(rep([0, 3, 8, 11]), rep([4, 6, 12, 14]), [0, 16], rep([0, 2, 4, 7, 8, 10, 12, 15])), descEn: 'Traditional strings meet a modern groove.', descZh: '傳統絲竹遇上現代節奏。' },
-  { id: 'lab_sunset', en: 'Harbour Sunset Lullaby', zh: '維港晚霞', inst: ['recorder', 'piano_melodica', 'triangle_tambourine'], tags: ['recorder', 'piano_melodica', 'singing_bowl'], ts: '6/8', scale: 'major', bpm: 80, stage: 'harbour', pat: duo(rep([0, 6]), rep([3, 9]), rep([0, 6, 12]), rep([0, 3, 6, 9, 12])), descEn: 'A gentle lullaby as the sun melts into the harbour.', descZh: '直笛、鋼琴與頌缽，伴夕陽沉入維港。' },
-  { id: 'lab_temple_funk', en: 'Temple Street Funk', zh: '廟街夜韻', inst: ['dizi', 'guitar_bass', 'woodblock'], tags: ['dizi', 'guitar_bass', 'woodblock'], ts: '4/4', scale: 'pentatonic', bpm: 108, stage: 'nightmarket', pat: duo(rep([0, 3, 6, 8, 11, 14]), rep([4, 7, 12, 15]), [0, 16], rep([2, 5, 6, 10, 13])), descEn: 'Funky bass under a bright bamboo flute.', descZh: '低音結他加笛子，廟街夜市也有 funk！' },
-  { id: 'lab_grand', en: 'HK Grand Ensemble', zh: '香港大合奏', inst: ALL_INSTRUMENTS, tags: ['full_band'], ts: '4/4', scale: 'pentatonic', bpm: 110, stage: 'fireworks', pat: duo(rep([0, 4, 8, 10, 12]), rep([2, 6, 14]), rep([0, 8]), rep([0, 2, 3, 4, 6, 8, 10, 11, 12, 14])), descEn: 'All ten instruments, East meets West!', descZh: '十種中西樂器，一起大合奏！' },
+  {
+    id: 'lab_lingnan',
+    en: 'Lingnan Tea House',
+    zh: '嶺南茶座',
+    inst: ['dizi', 'guzheng', 'woodblock'],
+    tags: ['dizi', 'guzheng', 'woodblock'],
+    ts: '4/4',
+    scale: 'pentatonic',
+    bpm: 94,
+    stage: 'nightmarket',
+    pat: duo(rep([0, 6, 8]), rep([4, 12, 14]), [0, 16], rep([0, 3, 4, 7, 8, 11, 12])),
+    bandMelodies: {
+      dizi: mel('E5 . D5 C5 A4 . G4 . E4 G4 A4 C5 D5 . . . E5 . D5 C5 A4 . C5 D5 E5 D5 C5 A4 G4 . . .'),
+      guzheng: mel('C4 E4 G4 A4 C5 A4 G4 E4 C4 E4 G4 A4 D4 E4 G4 A4 C4 E4 G4 A4 C5 A4 G4 E4 D4 G4 A4 C5 G4 E4 D4 C4'),
+    },
+    bandPercussion: {
+      woodblock: altPerc([0, 3, 4, 7, 8, 11, 12, 16, 19, 20, 23, 24, 27, 28, 30]),
+    },
+    descEn: 'Bamboo flute and zither sip tea with a clip-clop woodblock.',
+    descZh: '笛聲配古箏，木魚輕敲，如在茶座品茗。',
+  },
+  {
+    id: 'lab_star_ferry',
+    en: 'Star Ferry Stroll',
+    zh: '天星漫步',
+    inst: ['piano_melodica', 'guitar_bass', 'triangle_tambourine'],
+    tags: ['piano_melodica', 'guitar_bass', 'triangle_tambourine'],
+    ts: '4/4',
+    scale: 'major',
+    bpm: 102,
+    stage: 'harbour',
+    pat: duo(rep([0, 6, 8, 14]), rep([4, 12]), rep([0, 8]), rep([2, 4, 7, 10, 12, 15])),
+    bandMelodies: {
+      piano_melodica: mel('E4 . G4 . C5 . B4 A4 G4 . E4 . F4 . D4 . E4 . G4 . A4 . G4 F4 E4 . D4 . C4 . . .'),
+      guitar_bass: mel('C4 . . G4 C4 . G4 . A4 . . E4 F4 . G4 . C4 . . G4 C4 . G4 . F4 . G4 . C4 . . .'),
+    },
+    bandPercussion: {
+      triangle_tambourine: perc([0, 2, 6, 10, 14, 16, 18, 22, 26, 30]),
+    },
+    descEn: 'A breezy melodica ride across the harbour.',
+    descZh: '口風琴與結他，伴你乘天星小輪過海。',
+  },
+  {
+    id: 'lab_lion_fest',
+    en: 'Lion Dance Celebration',
+    zh: '醒獅賀歲',
+    inst: ['chinese_drum', 'woodblock', 'triangle_tambourine'],
+    tags: ['chinese_drum', 'woodblock', 'triangle_tambourine'],
+    ts: '2/4',
+    scale: 'pentatonic',
+    bpm: 118,
+    stage: 'fireworks',
+    pat: duo(rep([0, 1, 2, 4, 6, 8, 9, 10, 12, 14]), rep([3, 7, 11, 15]), rep([0, 8]), []),
+    bandPercussion: {
+      chinese_drum: perc([0, 2, 4, 8, 10, 12, 16, 18, 20, 24, 28], [1, 6, 9, 14, 17, 22, 26, 29, 30]),
+      woodblock: altPerc([3, 5, 7, 11, 13, 15, 19, 21, 23, 25, 27, 31]),
+      triangle_tambourine: perc([0, 4, 8, 12, 16, 20, 24, 28, 30]),
+    },
+    descEn: 'Thundering drums, gongs and claves for the lion dance!',
+    descZh: '鼓、鑼、響板齊鳴，醒獅賀新年！',
+  },
+  {
+    id: 'lab_bamboo',
+    en: 'Bamboo Whispers',
+    zh: '竹林清風',
+    inst: ['dizi', 'erhu', 'xylophone'],
+    tags: ['dizi', 'erhu', 'xylophone'],
+    ts: '4/4',
+    scale: 'pentatonic',
+    bpm: 86,
+    stage: 'harbour',
+    pat: duo([0, 16], [8, 24], rep([0, 8]), rep([0, 2, 5, 6, 8, 10, 13, 14])),
+    bandMelodies: {
+      dizi: mel('E5 . D5 . C5 . A4 . G4 . . . . . . . E5 . D5 . C5 . D5 . E5 . . . . . . .'),
+      erhu: mel('. . . . . . . . G4 . A4 . C5 . A4 . G4 . . . . . . . A4 . G4 . E4 . D4 .'),
+      xylophone: mel('C4 . E4 . G4 . E4 . C4 . D4 . E4 . G4 . C4 . E4 . G4 . A4 . G4 . E4 . D4 . C4 .'),
+    },
+    descEn: 'Flute and erhu sway like bamboo in the wind.',
+    descZh: '笛子與二胡，像竹林隨風輕搖。',
+  },
+  {
+    id: 'lab_recess',
+    en: 'Classroom Recess Jam',
+    zh: '小息狂想曲',
+    inst: ['recorder', 'xylophone', 'triangle_tambourine'],
+    tags: ['recorder', 'xylophone', 'triangle_tambourine'],
+    ts: '2/4',
+    scale: 'major',
+    bpm: 124,
+    stage: 'tram',
+    pat: duo(rep([0, 4, 8, 12]), rep([2, 6, 10, 14]), rep([1, 5, 9, 13]), rep([0, 1, 3, 4, 6, 8, 9, 11, 12, 14])),
+    bandMelodies: {
+      recorder: mel('G4 E4 G4 E4 A4 G4 E4 . F4 D4 F4 D4 G4 F4 E4 . G4 E4 G4 C5 B4 A4 G4 . F4 E4 D4 E4 C4 . . .'),
+      xylophone: mel('C4 . G4 . C4 . G4 . D4 . G4 . C4 . G4 . C4 . E4 . G4 . E4 . D4 . G4 . C4 . G4 .'),
+    },
+    bandPercussion: {
+      triangle_tambourine: perc([1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31]),
+    },
+    descEn: 'Bouncy recorder and xylophone playground fun!',
+    descZh: '直笛、木琴與鈴鼓，小息操場玩樂時間！',
+  },
+  {
+    id: 'lab_tram_lofi',
+    en: 'Tram Bell Reverie',
+    zh: '叮叮漫遊',
+    inst: ['triangle_tambourine', 'piano_melodica', 'guzheng'],
+    tags: ['triangle_tambourine', 'piano_melodica', 'guzheng'],
+    ts: '4/4',
+    scale: 'pentatonic',
+    bpm: 90,
+    stage: 'tram',
+    pat: duo(rep([0, 10]), rep([6, 14]), rep([0, 8]), rep([2, 6, 11, 15])),
+    bandPercussion: {
+      triangle_tambourine: perc([0, 1, 8, 9, 16, 17, 24, 25]),
+    },
+    bandMelodies: {
+      piano_melodica: mel('E4 . . G4 A4 . . . D4 . . E4 G4 . . . E4 . . G4 A4 . C5 . A4 . G4 . E4 . . .'),
+      guzheng: mel('C4 . G4 . E4 . A4 . D4 . A4 . G4 . E4 . C4 . G4 . E4 . C5 . A4 . G4 . E4 . D4 .'),
+    },
+    descEn: 'Ding ding! A dreamy ride on the old tram.',
+    descZh: '叮叮聲中，輕鬆漫遊舊電車。',
+  },
+  {
+    id: 'lab_silk_wood',
+    en: 'Silk & Wood Groove',
+    zh: '絲竹新聲',
+    inst: ['erhu', 'guzheng', 'chinese_drum'],
+    tags: ['erhu', 'guzheng', 'chinese_drum'],
+    ts: '2/4',
+    scale: 'pentatonic',
+    bpm: 116,
+    stage: 'nightmarket',
+    pat: duo(rep([0, 3, 8, 11]), rep([4, 6, 12, 14]), [0, 16], rep([0, 2, 4, 7, 8, 10, 12, 15])),
+    bandMelodies: {
+      erhu: mel('A4 . G4 A4 C5 . A4 . G4 E4 D4 E4 G4 . . . A4 . C5 D5 E5 . D5 C5 A4 G4 E4 D4 C4 . . .'),
+      guzheng: mel('C4 G4 C5 G4 C4 G4 C5 . D4 A4 D5 A4 G4 E4 D4 . C4 G4 C5 G4 A4 E4 A4 . G4 E4 D4 E4 C4 . G4 .'),
+    },
+    bandPercussion: {
+      chinese_drum: perc([0, 6, 8, 14, 16, 22, 24, 28], [3, 11, 19, 26, 30]),
+    },
+    descEn: 'Traditional strings meet a modern groove.',
+    descZh: '傳統絲竹遇上現代節奏。',
+  },
+  {
+    id: 'lab_sunset',
+    en: 'Harbour Sunset Lullaby',
+    zh: '維港晚霞',
+    inst: ['recorder', 'piano_melodica', 'triangle_tambourine'],
+    tags: ['recorder', 'piano_melodica', 'triangle_tambourine'],
+    ts: '6/8',
+    scale: 'major',
+    bpm: 80,
+    stage: 'harbour',
+    pat: duo(rep([0, 6]), rep([3, 9]), rep([0, 6, 12]), rep([0, 3, 6, 9, 12])),
+    bandMelodies: {
+      recorder: mel('E4 . . G4 . . F4 . E4 D4 . . C4 . . E4 . . G4 . . . . . A4 . G4 F4 . . E4 .'),
+      piano_melodica: mel('C4 . E4 G4 . E4 D4 . F4 G4 . F4 C4 . E4 G4 . E4 C4 . E4 G4 . . F4 . A4 D4 . G4 C4 .'),
+    },
+    bandPercussion: {
+      triangle_tambourine: perc([0, 6, 12, 18, 24, 30]),
+    },
+    descEn: 'A gentle lullaby as the sun melts into the harbour.',
+    descZh: '直笛、鋼琴與三角鐵，伴夕陽沉入維港。',
+  },
+  {
+    id: 'lab_temple_funk',
+    en: 'Temple Street Funk',
+    zh: '廟街夜韻',
+    inst: ['dizi', 'guitar_bass', 'woodblock', 'chinese_drum'],
+    tags: ['dizi', 'guitar_bass', 'woodblock', 'chinese_drum'],
+    ts: '4/4',
+    scale: 'pentatonic',
+    bpm: 108,
+    stage: 'nightmarket',
+    pat: duo(rep([0, 3, 6, 8, 11, 14]), rep([4, 7, 12, 15]), [0, 16], rep([2, 5, 6, 10, 13])),
+    bandMelodies: {
+      dizi: mel('E5 . D5 C5 . A4 C5 . . . G4 A4 C5 . . . E5 . D5 C5 . A4 G4 . E4 G4 A4 C5 D5 . C5 .'),
+      guitar_bass: mel('C4 . . C4 . E4 G4 . C4 . . G4 A4 . G4 . C4 . . C4 . E4 G4 . A4 . G4 . E4 . D4 .'),
+    },
+    bandPercussion: {
+      woodblock: altPerc([2, 4, 7, 10, 12, 15, 18, 20, 23, 26, 28, 30, 31]),
+      chinese_drum: perc([0, 8, 16, 24], [3, 6, 11, 14, 19, 22, 27, 30]),
+    },
+    descEn: 'Funky bass under a bright bamboo flute.',
+    descZh: '低音結他加笛子，廟街夜市也有 funk！',
+  },
+  {
+    id: 'lab_grand',
+    en: 'HK Grand Ensemble',
+    zh: '香港大合奏',
+    inst: ALL_INSTRUMENTS,
+    tags: ['full_band'],
+    ts: '4/4',
+    scale: 'pentatonic',
+    bpm: 110,
+    stage: 'fireworks',
+    pat: duo(rep([0, 4, 8, 10, 12]), rep([2, 6, 14]), rep([0, 8]), rep([0, 2, 3, 4, 6, 8, 10, 11, 12, 14])),
+    bandMelodies: {
+      dizi: mel('E5 . D5 C5 A4 . G4 . E4 G4 A4 C5 D5 . . . E5 . D5 C5 A4 . C5 D5 E5 D5 C5 A4 C5 . . .'),
+      erhu: mel('C5 . A4 G4 E4 . D4 . C4 E4 G4 A4 G4 . . . C5 . A4 G4 E4 . G4 A4 C5 A4 G4 E4 G4 . . .'),
+      xylophone: mel('C5 . G4 . A4 . E4 . C4 . G4 . D5 . A4 . C5 . G4 . A4 . E4 . G4 . D4 . C5 . . .'),
+      recorder: mel('G4 . . . E4 . . . G4 . . . A4 . . . G4 . . . E4 . . . D4 . . . C4 . . .'),
+      guzheng: mel('C4 E4 G4 A4 C5 A4 G4 E4 C4 E4 G4 A4 D4 G4 A4 D5 C4 E4 G4 A4 C5 A4 G4 E4 G4 E4 D4 E4 C4 . . .'),
+      piano_melodica: mel('. . E4 . . . G4 . . . A4 . . . G4 . . . E4 . . . G4 . . . D4 . . . C4 .'),
+      guitar_bass: mel('C4 . . G4 C4 . G4 . A4 . . E4 D4 . G4 . C4 . . G4 C4 . G4 . D4 . G4 . C4 . . .'),
+    },
+    bandPercussion: {
+      chinese_drum: perc([0, 8, 16, 24], [4, 10, 12, 20, 26, 28]),
+      woodblock: altPerc([2, 6, 11, 14, 18, 22, 27, 30]),
+      triangle_tambourine: perc([0, 8, 16, 24, 30]),
+    },
+    descEn: 'All ten instruments, East meets West!',
+    descZh: '十種中西樂器，一起大合奏！',
+  },
 ];
 
 export const MUSIC_PRESETS: MusicPreset[] = [
@@ -226,22 +458,62 @@ function noteToRow(note: string, scale: ScaleId): number {
 /** Convert a preset into per-track note patterns usable by BandSong (step -> pitch rows). */
 export function buildTrackPatterns(
   preset: MusicPreset,
-  stepsPerBar: number,
-  bars: number
+  totalSteps = 32
 ): Partial<Record<InstrumentId, Record<number, number[]>>> {
   const melody = preset.melody;
   const melodyInst: InstrumentId[] = preset.scale === 'pentatonic' && preset.category !== 'western'
     ? ['dizi', 'guzheng']
     : ['xylophone', 'recorder'];
   const full = preset.fullBandPattern
-    ?? deriveFullBand(preset.duoPattern, ['chinese_drum', 'woodblock', ...(melody ? melodyInst : ['xylophone', 'guzheng'] as InstrumentId[])]);
-  const total = stepsPerBar * bars;
+    ?? deriveFullBand(preset.duoPattern, ['chinese_drum', 'woodblock', 'guitar_bass', ...(melody ? melodyInst : ['xylophone', 'guzheng'] as InstrumentId[])]);
+
+  const instrumentIds = new Set<InstrumentId>();
+  if (preset.bandPercussion) {
+    for (const id of Object.keys(preset.bandPercussion) as InstrumentId[]) {
+      instrumentIds.add(id);
+    }
+  }
+  if (preset.bandMelodies) {
+    for (const id of Object.keys(preset.bandMelodies) as InstrumentId[]) {
+      instrumentIds.add(id);
+    }
+  }
+  for (const id of Object.keys(full) as InstrumentId[]) {
+    instrumentIds.add(id);
+  }
+
   const result: Partial<Record<InstrumentId, Record<number, number[]>>> = {};
-  for (const [id, row] of Object.entries(full)) {
+  for (const id of instrumentIds) {
     const pattern: Record<number, number[]> = {};
-    const isMelodic = !PERCUSSION.includes(id as InstrumentId) && id !== 'guitar_bass';
+    const customPerc = preset.bandPercussion?.[id];
+    const customMel = preset.bandMelodies?.[id];
+
+    if (customPerc) {
+      for (let s = 0; s < totalSteps; s++) {
+        const rows = customPerc[s % 32];
+        if (rows && rows.length > 0) {
+          pattern[s] = [...rows];
+        }
+      }
+      result[id] = pattern;
+      continue;
+    }
+
+    if (customMel) {
+      for (let s = 0; s < totalSteps; s++) {
+        const note = customMel[s % 32];
+        if (note) {
+          pattern[s] = [noteToRow(note, preset.scale)];
+        }
+      }
+      result[id] = pattern;
+      continue;
+    }
+
+    const row = full[id] ?? [];
+    const isMelodic = !PERCUSSION.includes(id) && id !== 'guitar_bass';
     let hit = 0;
-    for (let s = 0; s < total; s++) {
+    for (let s = 0; s < totalSteps; s++) {
       if (melody && isMelodic) {
         const note = melody[s % 32];
         if (note) pattern[s] = [noteToRow(note, preset.scale)];
@@ -256,7 +528,7 @@ export function buildTrackPatterns(
       pattern[s] = [r];
       hit++;
     }
-    result[id as InstrumentId] = pattern;
+    result[id] = pattern;
   }
   return result;
 }

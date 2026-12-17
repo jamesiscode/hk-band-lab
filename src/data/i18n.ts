@@ -27,6 +27,10 @@ export interface StudioCopy {
   bars: string;
   barLabel: string;
   beatLabel: string;
+  stepsUnit: string;
+  addSteps: string;
+  removeSteps: string;
+  stageBackdrop: string;
   addBar: string;
   removeBar: string;
   duplicateBar: string;
@@ -74,6 +78,10 @@ export const I18N: Record<Locale, StudioCopy> = {
     bars: '小節',
     barLabel: '小節',
     beatLabel: '拍',
+    stepsUnit: '步',
+    addSteps: '增加 4 步',
+    removeSteps: '減少 4 步',
+    stageBackdrop: '舞台背景',
     addBar: '+ 加小節',
     removeBar: '- 減小節',
     duplicateBar: '複製小節',
@@ -134,6 +142,10 @@ export const I18N: Record<Locale, StudioCopy> = {
     bars: 'Bars',
     barLabel: 'Bar',
     beatLabel: 'Beat',
+    stepsUnit: 'Steps',
+    addSteps: 'Add 4 steps',
+    removeSteps: 'Remove 4 steps',
+    stageBackdrop: 'Stage Backdrop',
     addBar: '+ Add Bar',
     removeBar: '- Remove Bar',
     duplicateBar: 'Duplicate Bar',

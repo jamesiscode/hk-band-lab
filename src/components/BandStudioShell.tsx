@@ -27,17 +27,14 @@ import type {
   ScaleId,
   TimeSignatureId,
 } from '../types/band';
+import { bandAudio } from '../utils/audioEngine';
 import {
-  bandAudio,
-  DUO_STEPS,
-  createStarterDuoPattern,
-  duoAudio,
-} from '../utils/audioEngine';
-import {
-  formatSongDuration,
+  formatDurationForSteps,
+  getDurationSecondsForSteps,
+  getEffectiveTotalSteps,
   getMaxBarsForOneMinute,
-  getSongDurationSeconds,
   getTotalSteps,
+  STEPPER_COUNTS,
   TIME_SIGNATURES,
   TIME_SIGNATURE_LIST,
 } from '../utils/musicMath';
@@ -46,8 +43,8 @@ import { BadgesModal } from './BadgesModal';
 import { buildTrackPatterns, type MusicPreset } from '../data/demoSongs';
 import { recordBadgeEvent, type BadgeDef } from '../data/badges';
 import { BandCharacterSvg } from './BandCharacterSvg';
-import { BandStage, type StageThemeId } from './BandStage';
-import { DuoGrid, SequencerGrid } from './SequencerGrid';
+import { BandStage, STAGE_THEMES, type StageThemeId } from './BandStage';
+import { SequencerGrid } from './SequencerGrid';
 
 type ActiveDrawer = 'band' | 'settings' | null;
 
@@ -68,7 +65,9 @@ function createInitialHitCounts(): Record<InstrumentId, number> {
 
 export function BandStudioShell() {
   const [locale, setLocale] = useState<Locale>('zh');
-  const [song, setSong] = useState<BandSong>(() => createStarterSong());
+  const [mode, setMode] = useState<'duo' | 'full'>('duo');
+  const [stageTheme, setStageTheme] = useState<StageThemeId>('harbour');
+  const [song, setSong] = useState<BandSong>(() => createStarterSong('duo'));
   const [selectedInstrument, setSelectedInstrument] =
     useState<InstrumentId>('chinese_drum');
   const [isPlaying, setIsPlaying] = useState(false);
@@ -84,24 +83,13 @@ export function BandStudioShell() {
   );
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(null);
 
-  const [mode, setMode] = useState<'duo' | 'full'>('duo');
-  const [duoTheme, setDuoTheme] = useState<StageThemeId>('harbour');
-  const [duoPattern, setDuoPattern] = useState<boolean[][]>(() =>
-    createStarterDuoPattern()
-  );
-  const [duoBpm, setDuoBpm] = useState(100);
-  const [duoPlaying, setDuoPlaying] = useState(false);
-  const [duoStep, setDuoStep] = useState(0);
-  const [duoRowHits, setDuoRowHits] = useState<number[]>([0, 0, 0, 0]);
-  const duoPatternRef = useRef<boolean[][]>(duoPattern);
-  const duoBpmRef = useRef(duoBpm);
-
   const songRef = useRef<BandSong>(song);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
   const [badgesOpen, setBadgesOpen] = useState(false);
   const [currentPresetId, setCurrentPresetId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const tapTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -119,52 +107,80 @@ export function BandStudioShell() {
   );
 
   useEffect(() => {
-    announceBadges(recordBadgeEvent({ type: 'stage', value: duoTheme }));
-  }, [duoTheme, announceBadges]);
+    announceBadges(recordBadgeEvent({ type: 'stage', value: stageTheme }));
+  }, [stageTheme, announceBadges]);
 
   useEffect(() => {
-    const value = mode === 'duo' ? duoBpm : song.bpm;
-    announceBadges(recordBadgeEvent({ type: 'bpm', value }));
-  }, [mode, duoBpm, song.bpm, announceBadges]);
+    announceBadges(recordBadgeEvent({ type: 'bpm', value: song.bpm }));
+  }, [song.bpm, announceBadges]);
 
   useEffect(() => {
-    if (isPlaying || duoPlaying) announceBadges(recordBadgeEvent({ type: 'play' }));
-  }, [isPlaying, duoPlaying, announceBadges]);
+    if (isPlaying) announceBadges(recordBadgeEvent({ type: 'play' }));
+  }, [isPlaying, announceBadges]);
 
-  // Single atomic writer for the duo pattern: keeps the audio engine's ref and
-  // React state in lockstep so no effect can leave a stale pattern behind.
-  const applyDuoPattern = useCallback((next: boolean[][]) => {
-    duoPatternRef.current = next;
-    setDuoPattern(next);
+  const startBandPlayback = useCallback(async () => {
+    setIsPlaying(true);
+    await bandAudio.start(songRef, (step, firingIds) => {
+      setCurrentStep(step);
+      setActiveInstruments(firingIds);
+      if (firingIds.length > 0) {
+        setHitCounts((prev) => {
+          const next = { ...prev };
+          for (const id of firingIds) {
+            next[id] = next[id] + 1;
+          }
+          return next;
+        });
+      }
+    });
   }, []);
 
   const handleSelectPreset = async (p: MusicPreset) => {
-    duoAudio.stop();
     bandAudio.stop();
-    setDuoPlaying(false);
-    setDuoStep(0);
     setIsPlaying(false);
     setCurrentStep(0);
     setActiveInstruments([]);
+    setHitCounts(createInitialHitCounts());
     setCurrentPresetId(p.id);
-    setDuoTheme(p.recommendedStage);
+    setStageTheme(p.recommendedStage);
     setJukeboxOpen(false);
 
-    const nextDuo = p.duoPattern.map((r) => [...r]);
-    duoAudio.setMelody(p.melody ?? null);
-    duoBpmRef.current = p.defaultBpm;
-    applyDuoPattern(nextDuo);
-    setDuoBpm(p.defaultBpm);
-
+    const presetTotalSteps = 32;
     const stepsPerBar = TIME_SIGNATURES[p.timeSignature].stepsPerBar;
-    const bars = Math.max(1, Math.min(Math.round(DUO_STEPS / stepsPerBar), getMaxBarsForOneMinute(p.defaultBpm, p.timeSignature)));
-    const patterns = buildTrackPatterns(p, stepsPerBar, bars);
-    const base = createStarterSong();
+    const bars = Math.max(1, Math.ceil(presetTotalSteps / stepsPerBar));
+    const patterns = buildTrackPatterns(p, presetTotalSteps);
+
+    const base = createStarterSong('full');
     const tracks = { ...base.tracks };
     for (const id of Object.keys(tracks) as InstrumentId[]) {
       const pat = patterns[id];
-      tracks[id] = { ...tracks[id], enabled: !!pat, muted: false, solo: false, pattern: pat ?? {} };
+      tracks[id] = {
+        ...tracks[id],
+        enabled: !!pat,
+        muted: false,
+        solo: false,
+        pattern: pat ?? {},
+      };
     }
+
+    const enabledIds = HK_INSTRUMENTS.map((inst) => inst.id).filter(
+      (id) => tracks[id].enabled
+    );
+    if (enabledIds.length > 2) {
+      setMode('full');
+    }
+
+    const featuredValid = (p.featuredInstruments ?? []).find(
+      (tag): tag is InstrumentId =>
+        tag in tracks && tracks[tag as InstrumentId].enabled
+    );
+    const firstMelodic = enabledIds.find(
+      (id) => !INSTRUMENT_BY_ID[id].isPercussion
+    );
+    const preferredSelected =
+      featuredValid ?? firstMelodic ?? enabledIds[0] ?? 'chinese_drum';
+    setSelectedInstrument(preferredSelected);
+
     const nextSong: BandSong = {
       ...base,
       id: p.id,
@@ -174,6 +190,7 @@ export function BandStudioShell() {
       timeSignature: p.timeSignature,
       scale: p.scale,
       bars,
+      totalSteps: presetTotalSteps,
       masterVolume: song.masterVolume,
       tracks,
     };
@@ -183,33 +200,8 @@ export function BandStudioShell() {
     announceBadges(recordBadgeEvent({ type: 'preset', presetType: p.type, category: p.category }));
     showToast(`🎶 ${locale === 'zh' ? '正在播放' : 'Now Playing'}: 《${locale === 'zh' ? p.title.zh : p.title.en}》`);
 
-    if (mode === 'duo') {
-      setDuoPlaying(true);
-      await duoAudio.start(duoPatternRef, duoBpmRef, (step, rows) => {
-        setDuoStep(step);
-        bumpDuoRows(rows);
-      });
-    } else {
-      setIsPlaying(true);
-      await bandAudio.start(songRef, (step, firingIds) => {
-        setCurrentStep(step);
-        setActiveInstruments(firingIds);
-      });
-    }
+    await startBandPlayback();
   };
-  const tapTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    duoPatternRef.current = duoPattern;
-  }, [duoPattern]);
-
-  useEffect(() => {
-    duoBpmRef.current = duoBpm;
-  }, [duoBpm]);
-
-  useEffect(() => {
-    return () => duoAudio.stop();
-  }, []);
 
   useEffect(() => {
     songRef.current = song;
@@ -220,6 +212,9 @@ export function BandStudioShell() {
     return () => {
       if (tapTimerRef.current !== null) {
         window.clearTimeout(tapTimerRef.current);
+      }
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
       }
       bandAudio.stop();
     };
@@ -243,16 +238,15 @@ export function BandStudioShell() {
   );
   const enabledCount = enabledInstruments.length;
 
+  const effectiveTotalSteps = getEffectiveTotalSteps(song);
   const maxBars = getMaxBarsForOneMinute(song.bpm, song.timeSignature);
-  const durationSeconds = getSongDurationSeconds(
-    song.bars,
-    song.bpm,
-    song.timeSignature
+  const durationSeconds = getDurationSecondsForSteps(
+    effectiveTotalSteps,
+    song.bpm
   );
-  const formattedDuration = formatSongDuration(
-    song.bars,
-    song.bpm,
-    song.timeSignature
+  const formattedDuration = formatDurationForSteps(
+    effectiveTotalSteps,
+    song.bpm
   );
   const durationPercent = Math.min(
     100,
@@ -274,54 +268,24 @@ export function BandStudioShell() {
     }, 320);
   }, []);
 
-  const bumpDuoRows = useCallback((rows: number[]) => {
-    if (rows.length === 0) return;
-    setDuoRowHits((prev) => {
-      const next = [...prev];
-      for (const row of rows) next[row] += 1;
-      return next;
-    });
-  }, []);
-
-  const handleDuoTogglePlay = async () => {
-    if (duoPlaying) {
-      duoAudio.stop();
-      setDuoPlaying(false);
-      setDuoStep(0);
-      return;
-    }
-    bandAudio.stop();
-    setIsPlaying(false);
-    setDuoPlaying(true);
-    await duoAudio.start(duoPatternRef, duoBpmRef, (step, rows) => {
-      setDuoStep(step);
-      bumpDuoRows(rows);
-    });
-  };
-
-  const handleDuoToggleCell = (row: number, step: number) => {
-    const turningOn = !duoPattern[row][step];
-    if (turningOn) {
-      void duoAudio.preview(row, step);
-      bumpDuoRows([row]);
-    }
-    applyDuoPattern(
-      duoPatternRef.current.map((r, ri) =>
-        ri === row ? r.map((v, si) => (si === step ? !v : v)) : r
-      )
-    );
-  };
-
   const handleModeChange = (next: 'duo' | 'full') => {
     if (next === mode) return;
-    duoAudio.stop();
     bandAudio.stop();
-    setDuoPlaying(false);
-    setDuoStep(0);
     setIsPlaying(false);
     setCurrentStep(0);
     setActiveInstruments([]);
     setMode(next);
+
+    if (next === 'duo') {
+      setCurrentPresetId(null);
+      const starter: BandSong = {
+        ...createStarterSong('duo'),
+        masterVolume: song.masterVolume,
+      };
+      songRef.current = starter;
+      setSong(starter);
+      setSelectedInstrument('chinese_drum');
+    }
   };
 
   const handleTogglePlay = async () => {
@@ -333,22 +297,7 @@ export function BandStudioShell() {
       return;
     }
 
-    duoAudio.stop();
-    setDuoPlaying(false);
-    setIsPlaying(true);
-    await bandAudio.start(songRef, (step, firingIds) => {
-      setCurrentStep(step);
-      setActiveInstruments(firingIds);
-      if (firingIds.length > 0) {
-        setHitCounts((prev) => {
-          const next = { ...prev };
-          for (const id of firingIds) {
-            next[id] = next[id] + 1;
-          }
-          return next;
-        });
-      }
-    });
+    await startBandPlayback();
   };
 
   const handleSelectCharacter = (id: InstrumentId) => {
@@ -376,11 +325,17 @@ export function BandStudioShell() {
 
   const handleTimeSignatureChange = (nextTs: TimeSignatureId) => {
     setSong((prev) => {
+      const stepsPerBar = TIME_SIGNATURES[nextTs].stepsPerBar;
+      const currentSteps = getEffectiveTotalSteps(prev);
       const nextMaxBars = getMaxBarsForOneMinute(prev.bpm, nextTs);
+      const nextBars = Math.min(
+        Math.max(1, Math.ceil(currentSteps / stepsPerBar)),
+        nextMaxBars
+      );
       return {
         ...prev,
         timeSignature: nextTs,
-        bars: Math.min(prev.bars, nextMaxBars),
+        bars: nextBars,
       };
     });
   };
@@ -400,13 +355,40 @@ export function BandStudioShell() {
     }));
   };
 
+  const handleChangeTotalSteps = (delta: -4 | 4) => {
+    const currentSteps = getEffectiveTotalSteps(song);
+    let nextSteps: number;
+    if (delta > 0) {
+      nextSteps = STEPPER_COUNTS.find((n) => n > currentSteps) ?? 32;
+    } else {
+      const smaller = [...STEPPER_COUNTS]
+        .reverse()
+        .find((n) => n < currentSteps);
+      nextSteps = smaller ?? 8;
+    }
+    if (nextSteps === currentSteps) return;
+
+    setSong((prev) => {
+      const stepsPerBar = TIME_SIGNATURES[prev.timeSignature].stepsPerBar;
+      const nextBars = Math.max(1, Math.ceil(nextSteps / stepsPerBar));
+      return {
+        ...prev,
+        bars: nextBars,
+        totalSteps: nextSteps,
+      };
+    });
+    setCurrentStep((prevStep) => (prevStep >= nextSteps ? 0 : prevStep));
+  };
+
   const handleAddBar = () => {
     setSong((prev) => {
       const limit = getMaxBarsForOneMinute(prev.bpm, prev.timeSignature);
       if (prev.bars >= limit) return prev;
+      const nextBars = prev.bars + 1;
       return {
         ...prev,
-        bars: prev.bars + 1,
+        bars: nextBars,
+        totalSteps: getTotalSteps(nextBars, prev.timeSignature),
       };
     });
   };
@@ -436,6 +418,7 @@ export function BandStudioShell() {
       return {
         ...prev,
         bars: nextBars,
+        totalSteps: nextTotalSteps,
         tracks: nextTracks,
       };
     });
@@ -449,6 +432,7 @@ export function BandStudioShell() {
       const { stepsPerBar } = TIME_SIGNATURES[prev.timeSignature];
       const sourceBarStart = (prev.bars - 1) * stepsPerBar;
       const destBarStart = prev.bars * stepsPerBar;
+      const nextBars = prev.bars + 1;
 
       const nextTracks = { ...prev.tracks };
       for (const inst of HK_INSTRUMENTS) {
@@ -468,7 +452,8 @@ export function BandStudioShell() {
 
       return {
         ...prev,
-        bars: prev.bars + 1,
+        bars: nextBars,
+        totalSteps: getTotalSteps(nextBars, prev.timeSignature),
         tracks: nextTracks,
       };
     });
@@ -563,7 +548,10 @@ export function BandStudioShell() {
     setCurrentStep(0);
     setActiveInstruments([]);
     setHitCounts(createInitialHitCounts());
-    setSong(createStarterSong());
+    setCurrentPresetId(null);
+    const starter = createStarterSong(mode);
+    songRef.current = starter;
+    setSong(starter);
     setSelectedInstrument('chinese_drum');
   };
 
@@ -711,37 +699,21 @@ export function BandStudioShell() {
 
       {/* Top ~55%: Airy Pastel Rhythm Stage */}
       <BandStage
-        mode={mode}
-        duoTheme={duoTheme}
-        onDuoThemeChange={setDuoTheme}
-        duoRowHits={duoRowHits}
         locale={locale}
         song={song}
+        stageTheme={stageTheme}
+        onStageThemeChange={setStageTheme}
         selectedInstrument={selectedInstrument}
         activeInstruments={activeInstruments}
         tappedInstrument={tappedInstrument}
         hitCounts={hitCounts}
         onSelectCharacter={handleSelectCharacter}
-        onOpenBandDrawer={() => setActiveDrawer('band')}
+        onOpenBandDrawer={() => {
+          if (mode === 'duo') setMode('full');
+          setActiveDrawer('band');
+        }}
       />
 
-      {mode === 'duo' ? (
-        <section className="shrink-0 bg-[#fafaf8] px-3 pb-4 pt-3 sm:px-6">
-          <div className="mx-auto max-w-6xl">
-            <DuoGrid
-              locale={locale}
-              pattern={duoPattern}
-              isPlaying={duoPlaying}
-              currentStep={duoStep}
-              bpm={duoBpm}
-              onTogglePlay={() => void handleDuoTogglePlay()}
-              onToggleCell={handleDuoToggleCell}
-              onBpmChange={setDuoBpm}
-            />
-          </div>
-        </section>
-      ) : (
-      <>
       {/* Bottom ~45%: Instrument Pills + Clean Circular-Dot Sequencer */}
       <section className="shrink-0 border-t border-slate-100 bg-[#fafaf8] px-3 pb-4 pt-3 sm:px-6 sm:pb-5">
         <div className="mx-auto max-w-6xl space-y-2.5">
@@ -778,7 +750,10 @@ export function BandStudioShell() {
 
               <button
                 type="button"
-                onClick={() => setActiveDrawer('band')}
+                onClick={() => {
+                  if (mode === 'duo') setMode('full');
+                  setActiveDrawer('band');
+                }}
                 title={copy.bandMembers}
                 aria-label={copy.bandMembers}
                 className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-slate-300 bg-white text-slate-500 transition-colors hover:border-slate-400 hover:text-slate-700 cursor-pointer"
@@ -799,15 +774,12 @@ export function BandStudioShell() {
             instrument={activeDef}
             isPlaying={isPlaying}
             currentStep={currentStep}
-            maxBars={maxBars}
             onTogglePlay={() => void handleTogglePlay()}
             onToggleCell={handleToggleCell}
-            onAddBar={handleAddBar}
+            onChangeTotalSteps={handleChangeTotalSteps}
           />
         </div>
       </section>
-      </>
-      )}
 
       {/* Band Drawer (10 HK Instrument Roster Toggle) */}
       {activeDrawer === 'band' && (
@@ -960,8 +932,32 @@ export function BandStudioShell() {
                       }`}
                     >
                       {m === 'duo'
-                        ? locale === 'zh' ? '雙獅模式' : 'Duo Mode'
+                        ? locale === 'zh' ? '二重奏模式' : 'Duo Mode'
                         : locale === 'zh' ? '全樂隊模式' : 'Full Band Mode'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Stage Backdrop Switcher */}
+              <div className="rounded-2xl border border-amber-100 bg-amber-50/60 p-4">
+                <div className="mb-2 text-xs font-extrabold text-slate-700">
+                  {copy.stageBackdrop}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {STAGE_THEMES.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setStageTheme(t.id)}
+                      aria-pressed={t.id === stageTheme}
+                      className={`rounded-xl px-3 py-2 text-xs font-extrabold transition-colors cursor-pointer ${
+                        t.id === stageTheme
+                          ? 'bg-amber-400 text-slate-900 shadow-xs'
+                          : 'border border-slate-200 bg-white text-slate-700 hover:bg-amber-50'
+                      }`}
+                    >
+                      {locale === 'zh' ? t.zh : t.en}
                     </button>
                   ))}
                 </div>

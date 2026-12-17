@@ -146,6 +146,41 @@ export function getSongDurationSeconds(
   return Math.max(1, bars) * getSecondsPerBar(bpm, timeSignature);
 }
 
+export const STEPPER_COUNTS = [8, 12, 16, 20, 24, 28, 32] as const;
+export const MIN_STEPPER_STEPS = 8;
+export const MAX_STEPPER_STEPS = 32;
+
+export function getEffectiveTotalSteps(song: {
+  totalSteps?: number;
+  bars: number;
+  timeSignature: TimeSignatureId;
+}): number {
+  if (typeof song.totalSteps === 'number' && song.totalSteps > 0) {
+    return song.totalSteps;
+  }
+  return getTotalSteps(song.bars, song.timeSignature);
+}
+
+export function getDurationSecondsForSteps(
+  totalSteps: number,
+  bpm: number
+): number {
+  const safeBpm = Math.max(1, bpm);
+  return Math.max(1, totalSteps) * (30 / safeBpm);
+}
+
+export function formatDurationForSteps(
+  totalSteps: number,
+  bpm: number
+): string {
+  const totalSeconds = Math.round(
+    getDurationSecondsForSteps(totalSteps, bpm)
+  );
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
 export function formatSongDuration(
   bars: number,
   bpm: number,

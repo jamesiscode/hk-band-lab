@@ -53,6 +53,7 @@ export interface BandSong {
   timeSignature: TimeSignatureId;
   scale: ScaleId;
   bars: number;
+  totalSteps?: number;
   masterVolume: number;
   tracks: Record<InstrumentId, TrackState>;
 }
