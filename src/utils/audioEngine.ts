@@ -151,13 +151,13 @@ export class BandAudioEngine {
       envelope: { attack: 0.002, decay: 0.12, sustain: 0, release: 0.04 },
     }).connect(tambFilter);
 
-    const clapTrim = new Tone.Volume(-4).connect(triChan);
-    const clapFilter = new Tone.Filter(1500, 'bandpass', -12);
-    clapFilter.Q.value = 1.8;
+    const clapTrim = new Tone.Volume(0).connect(triChan);
+    const clapFilter = new Tone.Filter(1100, 'bandpass', -12);
+    clapFilter.Q.value = 0.9;
     clapFilter.connect(clapTrim);
     const handClap = new Tone.NoiseSynth({
-      noise: { type: 'pink' },
-      envelope: { attack: 0.002, decay: 0.12, sustain: 0, release: 0.04 },
+      noise: { type: 'white' },
+      envelope: { attack: 0.001, decay: 0.18, sustain: 0.0, release: 0.08 },
     }).connect(clapFilter);
 
     // 3. Chinese Drum, Snare & Gong
@@ -170,7 +170,7 @@ export class BandAudioEngine {
       envelope: { attack: 0.002, decay: 0.38, sustain: 0.0, release: 0.2 },
     }).connect(lionDrumTrim);
 
-    const snareTrim = new Tone.Volume(-5).connect(drumChan);
+    const snareTrim = new Tone.Volume(-4).connect(drumChan);
     const snareFilter = new Tone.Filter(2200, 'bandpass', -12);
     snareFilter.Q.value = 1.1;
     snareFilter.connect(snareTrim);
@@ -179,7 +179,7 @@ export class BandAudioEngine {
       envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.04 },
     }).connect(snareFilter);
 
-    const snareBodyTrim = new Tone.Volume(-6).connect(drumChan);
+    const snareBodyTrim = new Tone.Volume(-4).connect(drumChan);
     const snareBody = new Tone.MembraneSynth({
       pitchDecay: 0.015,
       octaves: 2.2,
@@ -497,7 +497,7 @@ export class BandAudioEngine {
         p.tambourine.triggerAttackRelease('16n', t, 0.85);
       } else {
         const t = this.safeVoiceTime('tri_clap', requestedTime);
-        p.handClap.triggerAttackRelease('16n', t, 0.82);
+        p.handClap.triggerAttackRelease('8n', t, 0.95);
       }
       return;
     }
