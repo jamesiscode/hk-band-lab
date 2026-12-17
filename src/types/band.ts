@@ -57,3 +57,21 @@ export interface BandSong {
   masterVolume: number;
   tracks: Record<InstrumentId, TrackState>;
 }
+
+export type StageThemeId = 'harbour' | 'nightmarket' | 'tram' | 'fireworks';
+
+export interface StageLocaleDef {
+  id: StageThemeId;
+  src: string;
+  emoji: string;
+  nameEn: string;
+  nameZh: string;
+  shortEn: string;
+  shortZh: string;
+  unlockedByDefault: boolean;
+  unlockBadgeEn: string;
+  unlockBadgeZh: string;
+  clueEn: string;
+  clueZh: string;
+}
+

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Check,
   Clock,
   CopyPlus,
   Minus,
@@ -18,11 +19,20 @@ import {
   HK_INSTRUMENTS,
   INSTRUMENT_BY_ID,
 } from '../data/instruments';
+import {
+  HK_STAGE_LOCALES,
+  loadClassicSongsPlayed,
+  loadUnlockedLocales,
+  saveClassicSongsPlayed,
+  saveUnlockedLocales,
+  STAGE_LOCALE_BY_ID,
+} from '../data/locales';
 import type {
   BandSong,
   InstrumentId,
   Locale,
   ScaleId,
+  StageThemeId,
   TimeSignatureId,
 } from '../types/band';
 import { bandAudio } from '../utils/audioEngine';
@@ -41,7 +51,7 @@ import { BadgesModal } from './BadgesModal';
 import { buildTrackPatterns, type MusicPreset } from '../data/demoSongs';
 import { recordBadgeEvent, type BadgeDef } from '../data/badges';
 import { BandCharacterSvg } from './BandCharacterSvg';
-import { BandStage, STAGE_THEMES, type StageThemeId } from './BandStage';
+import { BandStage } from './BandStage';
 import { SequencerGrid } from './SequencerGrid';
 
 function createInitialHitCounts(): Record<InstrumentId, number> {
@@ -62,6 +72,20 @@ function createInitialHitCounts(): Record<InstrumentId, number> {
 export function BandStudioShell() {
   const [locale, setLocale] = useState<Locale>('zh');
   const [stageTheme, setStageTheme] = useState<StageThemeId>('harbour');
+  const [unlockedLocales, setUnlockedLocales] = useState<StageThemeId[]>(() =>
+    loadUnlockedLocales()
+  );
+  const unlockedLocalesRef = useRef<StageThemeId[]>(unlockedLocales);
+  const [classicSongsPlayed, setClassicSongsPlayed] = useState<string[]>(() =>
+    loadClassicSongsPlayed()
+  );
+  const classicSongsPlayedRef = useRef<string[]>(classicSongsPlayed);
+  const [lockedClueStage, setLockedClueStage] = useState<StageThemeId | null>(
+    null
+  );
+  const [unlockToastStage, setUnlockToastStage] = useState<StageThemeId | null>(
+    null
+  );
   const [song, setSong] = useState<BandSong>(() => createStarterSong());
   const [selectedInstrument, setSelectedInstrument] =
     useState<InstrumentId>('chinese_drum');
@@ -87,12 +111,84 @@ export function BandStudioShell() {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const tapTimerRef = useRef<number | null>(null);
+  const lockedClueTimerRef = useRef<number | null>(null);
+  const unlockToastTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3500);
   }, []);
+
+  const dismissLockedClue = useCallback(() => {
+    if (lockedClueTimerRef.current !== null) {
+      window.clearTimeout(lockedClueTimerRef.current);
+      lockedClueTimerRef.current = null;
+    }
+    setLockedClueStage(null);
+  }, []);
+
+  const showLockedClue = useCallback((id: StageThemeId) => {
+    setLockedClueStage(id);
+    if (lockedClueTimerRef.current !== null) {
+      window.clearTimeout(lockedClueTimerRef.current);
+    }
+    lockedClueTimerRef.current = window.setTimeout(() => {
+      setLockedClueStage(null);
+      lockedClueTimerRef.current = null;
+    }, 6000);
+  }, []);
+
+  const dismissUnlockToast = useCallback(() => {
+    if (unlockToastTimerRef.current !== null) {
+      window.clearTimeout(unlockToastTimerRef.current);
+      unlockToastTimerRef.current = null;
+    }
+    setUnlockToastStage(null);
+  }, []);
+
+  const unlockLocale = useCallback((id: StageThemeId): boolean => {
+    if (unlockedLocalesRef.current.includes(id)) return false;
+
+    const next: StageThemeId[] = [...unlockedLocalesRef.current, id];
+    unlockedLocalesRef.current = next;
+    setUnlockedLocales(next);
+    saveUnlockedLocales(next);
+    setLockedClueStage((prev) => (prev === id ? null : prev));
+
+    setUnlockToastStage(id);
+    if (unlockToastTimerRef.current !== null) {
+      window.clearTimeout(unlockToastTimerRef.current);
+    }
+    unlockToastTimerRef.current = window.setTimeout(() => {
+      setUnlockToastStage(null);
+      unlockToastTimerRef.current = null;
+    }, 7500);
+
+    return true;
+  }, []);
+
+  const handleSelectStage = useCallback(
+    (id: StageThemeId) => {
+      if (!unlockedLocalesRef.current.includes(id)) {
+        showLockedClue(id);
+        return;
+      }
+      dismissLockedClue();
+      setStageTheme(id);
+    },
+    [showLockedClue, dismissLockedClue]
+  );
+
+  const handleTourUnlockedStage = useCallback(
+    (id: StageThemeId) => {
+      setStageTheme(id);
+      dismissUnlockToast();
+      dismissLockedClue();
+      setSettingsOpen(false);
+    },
+    [dismissUnlockToast, dismissLockedClue]
+  );
 
   const announceBadges = useCallback(
     (fresh: BadgeDef[]) => {
@@ -106,8 +202,10 @@ export function BandStudioShell() {
   );
 
   useEffect(() => {
-    announceBadges(recordBadgeEvent({ type: 'stage', value: stageTheme }));
-  }, [stageTheme, announceBadges]);
+    if (unlockedLocales.includes(stageTheme)) {
+      announceBadges(recordBadgeEvent({ type: 'stage', value: stageTheme }));
+    }
+  }, [stageTheme, unlockedLocales, announceBadges]);
 
   useEffect(() => {
     announceBadges(recordBadgeEvent({ type: 'bpm', value: song.bpm }));
@@ -152,8 +250,33 @@ export function BandStudioShell() {
     setActiveInstruments([]);
     setHitCounts(createInitialHitCounts());
     setCurrentPresetId(p.id);
+    dismissLockedClue();
     setStageTheme(p.recommendedStage);
     setJukeboxOpen(false);
+
+    if (
+      p.type === 'classic' &&
+      (p.category === 'cantonese' || p.category === 'chinese')
+    ) {
+      if (!classicSongsPlayedRef.current.includes(p.id)) {
+        const nextPlayed = [...classicSongsPlayedRef.current, p.id];
+        classicSongsPlayedRef.current = nextPlayed;
+        setClassicSongsPlayed(nextPlayed);
+        saveClassicSongsPlayed(nextPlayed);
+        if (nextPlayed.length >= 2) {
+          unlockLocale('tram');
+        }
+      } else if (
+        classicSongsPlayedRef.current.length >= 2 &&
+        !unlockedLocalesRef.current.includes('tram')
+      ) {
+        unlockLocale('tram');
+      }
+    }
+
+    if (p.id === 'lab_grand') {
+      unlockLocale('fireworks');
+    }
 
     const presetTotalSteps = 32;
     const stepsPerBar = TIME_SIGNATURES[p.timeSignature].stepsPerBar;
@@ -231,6 +354,12 @@ export function BandStudioShell() {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
+      if (lockedClueTimerRef.current !== null) {
+        window.clearTimeout(lockedClueTimerRef.current);
+      }
+      if (unlockToastTimerRef.current !== null) {
+        window.clearTimeout(unlockToastTimerRef.current);
+      }
       bandAudio.stop();
     };
   }, []);
@@ -305,6 +434,7 @@ export function BandStudioShell() {
   };
 
   const handleInviteToStage = (id: InstrumentId) => {
+    const nextEnabledCount = enabledCount + (song.tracks[id].enabled ? 0 : 1);
     setSong((prev) => ({
       ...prev,
       tracks: {
@@ -320,6 +450,9 @@ export function BandStudioShell() {
     triggerStageTapAnimation(id);
     const def = INSTRUMENT_BY_ID[id];
     void bandAudio.previewNote(id, def.isPercussion ? 0 : 2, song.scale);
+    if (nextEnabledCount >= 4) {
+      unlockLocale('nightmarket');
+    }
   };
 
   const handleRemoveFromStage = (id: InstrumentId) => {
@@ -417,12 +550,19 @@ export function BandStudioShell() {
       };
     });
     setCurrentStep((prevStep) => (prevStep >= nextSteps ? 0 : prevStep));
+    if (nextSteps >= 32) {
+      unlockLocale('fireworks');
+    }
   };
 
   const handleAddBar = () => {
+    const limit = getMaxBarsForOneMinute(song.bpm, song.timeSignature);
+    if (song.bars >= limit) return;
+    const nextSteps = getTotalSteps(song.bars + 1, song.timeSignature);
+
     setSong((prev) => {
-      const limit = getMaxBarsForOneMinute(prev.bpm, prev.timeSignature);
-      if (prev.bars >= limit) return prev;
+      const prevLimit = getMaxBarsForOneMinute(prev.bpm, prev.timeSignature);
+      if (prev.bars >= prevLimit) return prev;
       const nextBars = prev.bars + 1;
       return {
         ...prev,
@@ -430,6 +570,10 @@ export function BandStudioShell() {
         totalSteps: getTotalSteps(nextBars, prev.timeSignature),
       };
     });
+
+    if (nextSteps >= 32) {
+      unlockLocale('fireworks');
+    }
   };
 
   const handleRemoveBar = () => {
@@ -464,9 +608,13 @@ export function BandStudioShell() {
   };
 
   const handleDuplicateBar = () => {
+    const limit = getMaxBarsForOneMinute(song.bpm, song.timeSignature);
+    if (song.bars >= limit) return;
+    const nextSteps = getTotalSteps(song.bars + 1, song.timeSignature);
+
     setSong((prev) => {
-      const limit = getMaxBarsForOneMinute(prev.bpm, prev.timeSignature);
-      if (prev.bars >= limit) return prev;
+      const prevLimit = getMaxBarsForOneMinute(prev.bpm, prev.timeSignature);
+      if (prev.bars >= prevLimit) return prev;
 
       const { stepsPerBar } = TIME_SIGNATURES[prev.timeSignature];
       const sourceBarStart = (prev.bars - 1) * stepsPerBar;
@@ -496,6 +644,10 @@ export function BandStudioShell() {
         tracks: nextTracks,
       };
     });
+
+    if (nextSteps >= 32) {
+      unlockLocale('fireworks');
+    }
   };
 
   const handleTrackVolumeChange = (id: InstrumentId, nextVol: number) => {
@@ -559,6 +711,10 @@ export function BandStudioShell() {
     setActiveInstruments([]);
     setHitCounts(createInitialHitCounts());
     setCurrentPresetId(null);
+    dismissLockedClue();
+    if (!unlockedLocalesRef.current.includes(stageTheme)) {
+      setStageTheme('harbour');
+    }
     const starter = createStarterSong();
     songRef.current = starter;
     setSong(starter);
@@ -569,6 +725,8 @@ export function BandStudioShell() {
     const currentlyActive = Boolean(
       song.tracks[selectedInstrument].pattern[stepIndex]?.includes(rowIndex)
     );
+    const willEnableSelected =
+      !currentlyActive && !song.tracks[selectedInstrument].enabled;
 
     if (!currentlyActive) {
       void bandAudio.previewNote(selectedInstrument, rowIndex, song.scale);
@@ -603,11 +761,15 @@ export function BandStudioShell() {
         },
       };
     });
+
+    if (willEnableSelected && enabledCount + 1 >= 4) {
+      unlockLocale('nightmarket');
+    }
   };
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#fdfcf8] text-slate-800">
-      {/* Kid-First Slim Header: Title + Jukebox + Stage Switcher + Badges + Settings + Locale */}
+      {/* Kid-First Slim Header: Title + Jukebox + Badges + Settings + Locale */}
       <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-100 bg-white/95 px-3 backdrop-blur-xs sm:px-5">
         <div className="flex items-center gap-2.5 shrink-0">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-amber-400 text-white shadow-xs">
@@ -627,38 +789,6 @@ export function BandStudioShell() {
             <span aria-hidden="true">🎵</span>
             <span>{copy.jukebox}</span>
           </button>
-
-          {/* Compact Stage Switcher */}
-          <div
-            role="group"
-            aria-label={copy.stageBackdrop}
-            className="hidden sm:inline-flex items-center gap-0.5 rounded-full border border-slate-200 bg-slate-50/90 p-0.5"
-          >
-            {STAGE_THEMES.map((t) => {
-              const active = t.id === stageTheme;
-              const label = locale === 'zh' ? t.zh : t.en;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setStageTheme(t.id)}
-                  aria-pressed={active}
-                  title={label}
-                  aria-label={label}
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold transition-all cursor-pointer ${
-                    active
-                      ? 'bg-amber-400 text-slate-900 shadow-2xs'
-                      : 'text-slate-600 hover:bg-white hover:text-slate-900'
-                  }`}
-                >
-                  <span aria-hidden="true">{t.emoji}</span>
-                  <span className={active ? 'inline' : 'hidden lg:inline'}>
-                    {label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
 
           <button
             type="button"
@@ -718,12 +848,53 @@ export function BandStudioShell() {
         locale={locale}
         onClose={() => setBadgesOpen(false)}
       />
-      {toast && (
-        <div
-          className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-full bg-slate-900 px-5 py-2.5 text-sm font-extrabold text-white shadow-lg"
-          role="status"
-        >
-          {toast}
+      {(unlockToastStage || toast) && (
+        <div className="pointer-events-none fixed bottom-5 left-1/2 z-[70] flex w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2 flex-col items-center gap-2">
+          {unlockToastStage && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="pointer-events-auto anim-unlock-toast flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 px-4 py-3 text-white shadow-2xl"
+            >
+              <div className="flex min-w-0 items-center gap-2 text-sm font-extrabold">
+                <span className="text-lg shrink-0" aria-hidden="true">
+                  {STAGE_LOCALE_BY_ID[unlockToastStage].emoji}
+                </span>
+                <span className="truncate">
+                  🎉 {copy.stageUnlockedToastPrefix}{' '}
+                  {locale === 'zh'
+                    ? `${STAGE_LOCALE_BY_ID[unlockToastStage].nameZh}！`
+                    : `${STAGE_LOCALE_BY_ID[unlockToastStage].nameEn}!`}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleTourUnlockedStage(unlockToastStage)}
+                  className="rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-900 shadow-sm transition-transform hover:brightness-105 active:scale-95 cursor-pointer"
+                >
+                  {copy.tourNow}
+                </button>
+                <button
+                  type="button"
+                  onClick={dismissUnlockToast}
+                  aria-label={copy.close}
+                  className="rounded-full p-1 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {toast && (
+            <div
+              className="pointer-events-auto rounded-full bg-slate-900 px-5 py-2.5 text-sm font-extrabold text-white shadow-lg"
+              role="status"
+            >
+              {toast}
+            </div>
+          )}
         </div>
       )}
 
@@ -732,6 +903,10 @@ export function BandStudioShell() {
         locale={locale}
         song={song}
         stageTheme={stageTheme}
+        unlockedLocales={unlockedLocales}
+        lockedClueStage={lockedClueStage}
+        classicSongsPlayedCount={classicSongsPlayed.length}
+        effectiveTotalSteps={effectiveTotalSteps}
         selectedInstrument={selectedInstrument}
         activeInstruments={activeInstruments}
         tappedInstrument={tappedInstrument}
@@ -740,6 +915,8 @@ export function BandStudioShell() {
         currentStep={currentStep}
         countInBeat={countInBeat}
         onSelectCharacter={handleSelectCharacter}
+        onSelectStage={handleSelectStage}
+        onDismissLockedClue={dismissLockedClue}
       />
 
       {/* Unified Tap-to-Invite Band Dock + Circular-Dot Music Sheet */}
@@ -875,27 +1052,133 @@ export function BandStudioShell() {
             <div className="flex-1 space-y-5 overflow-y-auto p-5">
               {/* Stage Backdrop Switcher */}
               <div className="rounded-2xl border border-amber-100 bg-amber-50/60 p-4">
-                <div className="mb-2 text-xs font-extrabold text-slate-700">
-                  {copy.stageBackdrop}
+                <div className="mb-2 flex items-center justify-between text-xs font-extrabold text-slate-700">
+                  <span>{copy.stageBackdrop}</span>
+                  <span className="text-[11px] font-bold text-amber-800">
+                    {unlockedLocales.length}/{HK_STAGE_LOCALES.length}{' '}
+                    {copy.unlockedLabel}
+                  </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  {STAGE_THEMES.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setStageTheme(t.id)}
-                      aria-pressed={t.id === stageTheme}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition-colors cursor-pointer ${
-                        t.id === stageTheme
-                          ? 'bg-amber-400 text-slate-900 shadow-xs'
-                          : 'border border-slate-200 bg-white text-slate-700 hover:bg-amber-50'
-                      }`}
-                    >
-                      <span aria-hidden="true">{t.emoji}</span>
-                      <span>{locale === 'zh' ? t.zh : t.en}</span>
-                    </button>
-                  ))}
+                  {HK_STAGE_LOCALES.map((loc) => {
+                    const isUnlocked = unlockedLocales.includes(loc.id);
+                    const isActiveUnlocked =
+                      loc.id === stageTheme && isUnlocked;
+                    const shortLabel =
+                      locale === 'zh' ? loc.shortZh : loc.shortEn;
+                    const fullLabel =
+                      locale === 'zh' ? loc.nameZh : loc.nameEn;
+
+                    return (
+                      <button
+                        key={loc.id}
+                        type="button"
+                        onClick={() => handleSelectStage(loc.id)}
+                        aria-pressed={isActiveUnlocked}
+                        aria-label={
+                          isUnlocked
+                            ? `${fullLabel} (${copy.unlockedLabel})`
+                            : `${fullLabel} (${copy.lockedLabel})`
+                        }
+                        className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition-colors cursor-pointer ${
+                          isUnlocked
+                            ? isActiveUnlocked
+                              ? 'bg-amber-400 text-slate-900 shadow-xs'
+                              : 'border border-slate-200 bg-white text-slate-700 hover:bg-amber-50'
+                            : 'border border-dashed border-slate-300 bg-slate-100/80 text-slate-400 opacity-70 hover:opacity-95'
+                        }`}
+                      >
+                        <span aria-hidden="true">{loc.emoji}</span>
+                        <span className="truncate">{shortLabel}</span>
+                        {isUnlocked ? (
+                          <Check
+                            className={`h-3.5 w-3.5 shrink-0 ${
+                              isActiveUnlocked
+                                ? 'text-slate-900'
+                                : 'text-emerald-600'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <span
+                            className="text-xs leading-none"
+                            aria-hidden="true"
+                          >
+                            🔒
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
+
+                {lockedClueStage &&
+                !unlockedLocales.includes(lockedClueStage) ? (
+                  <div className="mt-3 anim-clue-pop rounded-xl border border-amber-300 bg-white p-3 text-left shadow-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs font-extrabold text-slate-900">
+                          <span aria-hidden="true">
+                            {STAGE_LOCALE_BY_ID[lockedClueStage].emoji}
+                          </span>
+                          <span aria-hidden="true">🔒</span>
+                          <span>
+                            {locale === 'zh'
+                              ? STAGE_LOCALE_BY_ID[lockedClueStage].nameZh
+                              : STAGE_LOCALE_BY_ID[lockedClueStage].nameEn}
+                          </span>
+                          {lockedClueStage === 'nightmarket' && (
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                              {Math.min(enabledCount, 4)}/4 {copy.membersUnit}
+                            </span>
+                          )}
+                          {lockedClueStage === 'tram' && (
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                              {Math.min(classicSongsPlayed.length, 2)}/2{' '}
+                              {copy.songsUnit}
+                            </span>
+                          )}
+                          {lockedClueStage === 'fireworks' && (
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                              {Math.min(effectiveTotalSteps, 32)}/32{' '}
+                              {copy.stepsUnit}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs font-semibold leading-snug text-slate-600">
+                          {locale === 'zh'
+                            ? STAGE_LOCALE_BY_ID[lockedClueStage].clueZh
+                            : STAGE_LOCALE_BY_ID[lockedClueStage].clueEn}
+                        </p>
+                        {stageTheme === lockedClueStage && (
+                          <p className="text-[11px] font-bold text-amber-700">
+                            🎫 {copy.guestPassHint}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={dismissLockedClue}
+                        aria-label={copy.close}
+                        className="shrink-0 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  !unlockedLocales.includes(stageTheme) && (
+                    <div className="mt-2.5 flex items-center gap-1.5 rounded-xl border border-amber-200 bg-white/90 px-3 py-2 text-[11px] font-bold text-amber-800">
+                      <span aria-hidden="true">🎫</span>
+                      <span>
+                        {copy.guestPassBadge}:{' '}
+                        {locale === 'zh'
+                          ? STAGE_LOCALE_BY_ID[stageTheme].nameZh
+                          : STAGE_LOCALE_BY_ID[stageTheme].nameEn}
+                      </span>
+                    </div>
+                  )
+                )}
               </div>
 
               {/* Tempo Slider */}

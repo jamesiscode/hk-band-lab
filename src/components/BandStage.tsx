@@ -1,10 +1,18 @@
+import { Check, X } from 'lucide-react';
 import { I18N } from '../data/i18n';
 import { HK_INSTRUMENTS } from '../data/instruments';
-import type { BandSong, InstrumentDef, InstrumentId, Locale } from '../types/band';
+import { HK_STAGE_LOCALES, STAGE_LOCALE_BY_ID } from '../data/locales';
+import type {
+  BandSong,
+  InstrumentDef,
+  InstrumentId,
+  Locale,
+  StageThemeId,
+} from '../types/band';
 import { TIME_SIGNATURES } from '../utils/musicMath';
 import { BandCharacterSvg, type LookDirection } from './BandCharacterSvg';
 
-export type StageThemeId = 'harbour' | 'nightmarket' | 'tram' | 'fireworks';
+export type { StageThemeId };
 
 export const STAGE_THEMES: ReadonlyArray<{
   id: StageThemeId;
@@ -12,17 +20,22 @@ export const STAGE_THEMES: ReadonlyArray<{
   emoji: string;
   en: string;
   zh: string;
-}> = [
-  { id: 'harbour', src: '/assets/bg-harbour.webp', emoji: '🌊', en: 'Harbour', zh: '維港' },
-  { id: 'nightmarket', src: '/assets/bg-nightmarket.webp', emoji: '🏮', en: 'Night Market', zh: '夜市' },
-  { id: 'tram', src: '/assets/bg-tram.webp', emoji: '🚋', en: 'Peak Tram', zh: '山頂電車' },
-  { id: 'fireworks', src: '/assets/bg-fireworks.webp', emoji: '🎆', en: 'Fireworks', zh: '煙花' },
-];
+}> = HK_STAGE_LOCALES.map((loc) => ({
+  id: loc.id,
+  src: loc.src,
+  emoji: loc.emoji,
+  en: loc.shortEn,
+  zh: loc.shortZh,
+}));
 
 export interface FullBandStageProps {
   locale: Locale;
   song: BandSong;
   stageTheme: StageThemeId;
+  unlockedLocales: StageThemeId[];
+  lockedClueStage: StageThemeId | null;
+  classicSongsPlayedCount: number;
+  effectiveTotalSteps: number;
   selectedInstrument: InstrumentId;
   activeInstruments: InstrumentId[];
   tappedInstrument: InstrumentId | null;
@@ -31,6 +44,8 @@ export interface FullBandStageProps {
   currentStep: number;
   countInBeat: number | null;
   onSelectCharacter: (instrumentId: InstrumentId) => void;
+  onSelectStage: (stageId: StageThemeId) => void;
+  onDismissLockedClue: () => void;
 }
 
 export type BandStageProps = FullBandStageProps;
@@ -39,6 +54,10 @@ function FullBandStage({
   locale,
   song,
   stageTheme,
+  unlockedLocales,
+  lockedClueStage,
+  classicSongsPlayedCount,
+  effectiveTotalSteps,
   selectedInstrument,
   activeInstruments,
   tappedInstrument,
@@ -47,6 +66,8 @@ function FullBandStage({
   currentStep,
   countInBeat,
   onSelectCharacter,
+  onSelectStage,
+  onDismissLockedClue,
 }: FullBandStageProps) {
   const copy = I18N[locale];
   const enabledInstruments = HK_INSTRUMENTS.filter(
@@ -86,6 +107,26 @@ function FullBandStage({
   const { beatGroupSize } = TIME_SIGNATURES[song.timeSignature];
   const beatIdx = Math.floor(currentStep / beatGroupSize);
   const grooveDurationSec = (120 / Math.max(40, song.bpm)).toFixed(3);
+
+  const isGuestPass = !unlockedLocales.includes(stageTheme);
+  const currentStageLocale = STAGE_LOCALE_BY_ID[stageTheme];
+  const activeClueDef =
+    lockedClueStage !== null && !unlockedLocales.includes(lockedClueStage)
+      ? STAGE_LOCALE_BY_ID[lockedClueStage]
+      : null;
+
+  const getClueProgressLabel = (id: StageThemeId): string | null => {
+    if (id === 'nightmarket') {
+      return `${Math.min(count, 4)}/4 ${copy.membersUnit}`;
+    }
+    if (id === 'tram') {
+      return `${Math.min(classicSongsPlayedCount, 2)}/2 ${copy.songsUnit}`;
+    }
+    if (id === 'fireworks') {
+      return `${Math.min(effectiveTotalSteps, 32)}/32 ${copy.stepsUnit}`;
+    }
+    return null;
+  };
 
   const renderCharacter = (inst: InstrumentDef, stageIdx: number) => {
     const track = song.tracks[inst.id];
@@ -218,7 +259,7 @@ function FullBandStage({
       className="relative flex flex-1 min-h-[300px] sm:min-h-[340px] lg:min-h-[380px] flex-col justify-end overflow-hidden bg-[#f7ebd8]"
     >
       {/* Layer 1: Zero-flicker crisp preloaded local .webp backdrops */}
-      {STAGE_THEMES.map((t) => (
+      {HK_STAGE_LOCALES.map((t) => (
         <img
           key={t.id}
           src={t.src}
@@ -236,6 +277,138 @@ function FullBandStage({
         className="pointer-events-none absolute inset-x-0 bottom-0 h-[18%] min-h-[54px] bg-[linear-gradient(to_top,#f7ebd8_0%,#f7ebd8_35%,rgba(247,235,216,0.72)_68%,rgba(247,235,216,0)_100%)]"
       />
 
+      {/* Layer 3: Floating HK Locale Stage Switcher + Guest Pass + Unlock Clue Bubble */}
+      <div className="pointer-events-none absolute inset-x-3 top-2.5 z-30 flex flex-col items-center gap-1.5">
+        <div
+          role="group"
+          aria-label={copy.stageBackdrop}
+          className="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-1 rounded-full border border-white/80 bg-white/90 p-1 shadow-md backdrop-blur-sm"
+        >
+          {HK_STAGE_LOCALES.map((loc) => {
+            const isUnlocked = unlockedLocales.includes(loc.id);
+            const isCurrent = loc.id === stageTheme;
+            const isActiveUnlocked = isCurrent && isUnlocked;
+            const shortLabel = locale === 'zh' ? loc.shortZh : loc.shortEn;
+            const fullLabel = locale === 'zh' ? loc.nameZh : loc.nameEn;
+
+            return (
+              <button
+                key={loc.id}
+                type="button"
+                onClick={() => onSelectStage(loc.id)}
+                aria-pressed={isActiveUnlocked}
+                title={
+                  isUnlocked
+                    ? `${fullLabel} (${copy.unlockedLabel})`
+                    : `${fullLabel} (${copy.lockedLabel})`
+                }
+                aria-label={
+                  isUnlocked
+                    ? `${fullLabel} (${copy.unlockedLabel})`
+                    : `${fullLabel} (${copy.lockedLabel})`
+                }
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold transition-all cursor-pointer ${
+                  isUnlocked
+                    ? isActiveUnlocked
+                      ? 'bg-amber-400 text-slate-900 shadow-xs'
+                      : 'text-slate-700 hover:bg-amber-50 hover:text-slate-900'
+                    : 'bg-slate-100/80 text-slate-400 opacity-65 hover:opacity-90'
+                }`}
+              >
+                <span aria-hidden="true">{loc.emoji}</span>
+                <span
+                  className={
+                    isActiveUnlocked ? 'inline' : 'hidden sm:inline'
+                  }
+                >
+                  {shortLabel}
+                </span>
+                {isUnlocked ? (
+                  <Check
+                    className={`h-3 w-3 shrink-0 ${
+                      isActiveUnlocked ? 'text-slate-900' : 'text-emerald-600'
+                    }`}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <span className="text-[11px] leading-none" aria-hidden="true">
+                    🔒
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Jukebox Guest Performance Pass Pill */}
+        {isGuestPass && (
+          <button
+            type="button"
+            onClick={() => onSelectStage(stageTheme)}
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50/95 px-3 py-1 text-[11px] font-extrabold text-amber-900 shadow-sm backdrop-blur-xs hover:bg-amber-100 cursor-pointer"
+          >
+            <span aria-hidden="true">🎫</span>
+            <span>
+              {copy.guestPassBadge} ·{' '}
+              {locale === 'zh'
+                ? currentStageLocale.nameZh
+                : currentStageLocale.nameEn}
+            </span>
+            <span aria-hidden="true">🔒</span>
+          </button>
+        )}
+
+        {/* Friendly Bilingual Clue Bubble when a locked stage is tapped */}
+        {activeClueDef && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-auto anim-clue-pop relative w-full max-w-sm rounded-2xl border-2 border-amber-300 bg-white/95 px-3.5 py-2.5 text-left shadow-xl backdrop-blur-sm"
+          >
+            <span
+              aria-hidden="true"
+              className="absolute -top-2 left-1/2 h-3.5 w-3.5 -translate-x-1/2 rotate-45 border-l-2 border-t-2 border-amber-300 bg-white"
+            />
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs font-extrabold text-slate-900">
+                  <span aria-hidden="true">{activeClueDef.emoji}</span>
+                  <span aria-hidden="true">🔒</span>
+                  <span>
+                    {locale === 'zh'
+                      ? activeClueDef.nameZh
+                      : activeClueDef.nameEn}
+                  </span>
+                  {getClueProgressLabel(activeClueDef.id) && (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                      {getClueProgressLabel(activeClueDef.id)}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs font-semibold leading-snug text-slate-600">
+                  {locale === 'zh'
+                    ? activeClueDef.clueZh
+                    : activeClueDef.clueEn}
+                </p>
+                {stageTheme === activeClueDef.id && (
+                  <p className="text-[11px] font-bold text-amber-700">
+                    🎫 {copy.guestPassHint}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={onDismissLockedClue}
+                aria-label={copy.close}
+                className="shrink-0 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Woodblock Count-In Overlay */}
       {countInBeat !== null && (
         <div
@@ -252,7 +425,7 @@ function FullBandStage({
       )}
 
       {/* Airy Centered Band Performers */}
-      <div className="relative z-10 flex w-full flex-col items-center justify-end px-3 pb-4 pt-6 sm:px-6 sm:pb-6 sm:pt-8">
+      <div className="relative z-10 flex w-full flex-col items-center justify-end px-3 pb-4 pt-14 sm:px-6 sm:pb-6 sm:pt-16">
         {enabledInstruments.length === 0 ? (
           <div className="my-8 flex flex-col items-center gap-3 rounded-3xl bg-white/90 px-6 py-5 text-center shadow-sm backdrop-blur-xs">
             <p className="text-sm font-extrabold text-slate-700">

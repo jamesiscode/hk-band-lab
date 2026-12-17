@@ -455,6 +455,79 @@ async function runAudit(): Promise<number> {
             }
           }
 
+          // Specific verification for woodblock row 2 (Claves)
+          if (inst.id === 'woodblock' && rowIndex === 2) {
+            const opts = synth.args[0] as
+              | {
+                  oscillator?: { type?: string };
+                  envelope?: {
+                    attack?: number;
+                    decay?: number;
+                    sustain?: number;
+                    release?: number;
+                  };
+                }
+              | undefined;
+            const oscType = opts?.oscillator?.type;
+            const env = opts?.envelope;
+            const claveFilters = trace.pathNodes.filter(
+              (n) => n.kind === 'Filter'
+            );
+            const hasBandpass = claveFilters.some(
+              (f) => String(f.args[1]) === 'bandpass'
+            );
+            const trimDb = upstreamTrims[0]?.volume.value ?? NaN;
+            const noteArg = args[0];
+
+            if (synth.kind !== 'Synth' || oscType !== 'sine') {
+              fail(
+                'Claves',
+                `Expected Synth with sine oscillator, found ${synth.kind} (${oscType ?? 'none'})`
+              );
+            }
+            if (
+              !env ||
+              env.attack !== 0.001 ||
+              env.decay !== 0.08 ||
+              env.sustain !== 0 ||
+              env.release !== 0.04
+            ) {
+              fail(
+                'Claves',
+                `Expected snappy hardwood envelope {0.001, 0.08, 0, 0.04}, found ${JSON.stringify(env)}`
+              );
+            }
+            if (hasBandpass) {
+              fail(
+                'Claves',
+                'Claves still routes through a restrictive bandpass filter'
+              );
+            }
+            for (const flt of claveFilters) {
+              const hz = Number(flt.args[0]);
+              const type = String(flt.args[1]);
+              if (type !== 'highpass' || hz !== 1200 || flt.Q.value > 1.0) {
+                fail(
+                  'Claves',
+                  `Expected clean highpass filter at 1200 Hz (Q <= 1.0), found ${type} @ ${hz} Hz Q=${flt.Q.value}`
+                );
+              }
+            }
+            if (trimDb !== -2) {
+              fail('Claves', `Expected woodblockTrim at -2 dB, found ${trimDb} dB`);
+            }
+            if (
+              (noteArg !== 'D6' && noteArg !== 'E6') ||
+              durationArg !== '16n' ||
+              velocity < 0.9
+            ) {
+              fail(
+                'Claves',
+                `Expected Claves trigger ('D6'|'E6', '16n', t, >=0.9), found note=${String(noteArg)}, dur=${String(durationArg)}, vel=${velocity}`
+              );
+            }
+          }
+
           const trimStr = upstreamTrims
             .map((t) => `${t.volume.value} dB`)
             .join(', ');
@@ -485,12 +558,62 @@ async function runAudit(): Promise<number> {
       const trims = trace.pathNodes.filter(
         (n) => n.kind === 'Volume' && n !== chan && n !== master
       );
+      const maxMelodicDb = inst.id === 'guitar_bass' ? 6 : 0;
       for (const trim of trims) {
         const db = trim.volume.value;
-        if (db < -5 || db > 0) {
+        if (db < -5 || db > maxMelodicDb) {
           fail(
             inst.id,
-            `Melodic trim (${db} dB) is outside [-5, 0] dB range`
+            `Melodic trim (${db} dB) is outside [-5, ${maxMelodicDb}] dB range`
+          );
+        }
+      }
+
+      // Specific verification for guitar_bass (+6 dB trim, 2200 Hz lowpass, fuller envelope)
+      if (inst.id === 'guitar_bass') {
+        const hasBassBoost = trims.some((t) => t.volume.value === 6);
+        if (!hasBassBoost) {
+          const foundDbs = trims.map((t) => `${t.volume.value} dB`).join(', ') || 'none';
+          fail(
+            'GuitarBass',
+            `Expected +6 dB bassTrim compensation, found [${foundDbs}]`
+          );
+        }
+
+        const bassLp = trace.pathNodes.find(
+          (n) =>
+            n.kind === 'Filter' &&
+            Number(n.args[0]) === 2200 &&
+            String(n.args[1]) === 'lowpass'
+        );
+        if (!bassLp) {
+          fail(
+            'GuitarBass',
+            'Expected 2200 Hz lowpass bassFilter in guitar_bass signal chain'
+          );
+        }
+
+        const polyOpts = synth.args[1] as
+          | {
+              envelope?: {
+                attack?: number;
+                decay?: number;
+                sustain?: number;
+                release?: number;
+              };
+            }
+          | undefined;
+        const env = polyOpts?.envelope;
+        if (
+          !env ||
+          env.attack !== 0.004 ||
+          env.decay !== 0.45 ||
+          env.sustain !== 0.5 ||
+          env.release !== 0.3
+        ) {
+          fail(
+            'GuitarBass',
+            `Expected guitarBass envelope {0.004, 0.45, 0.5, 0.3}, found ${JSON.stringify(env)}`
           );
         }
       }

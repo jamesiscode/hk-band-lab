@@ -31,6 +31,14 @@ export interface StudioCopy {
   addSteps: string;
   removeSteps: string;
   stageBackdrop: string;
+  stageUnlockedToastPrefix: string;
+  tourNow: string;
+  guestPassBadge: string;
+  guestPassHint: string;
+  unlockedLabel: string;
+  lockedLabel: string;
+  membersUnit: string;
+  songsUnit: string;
   jukebox: string;
   badges: string;
   inviteToStage: string;
@@ -89,6 +97,14 @@ export const I18N: Record<Locale, StudioCopy> = {
     addSteps: '增加 4 步',
     removeSteps: '減少 4 步',
     stageBackdrop: '舞台背景',
+    stageUnlockedToastPrefix: '解鎖新舞台：',
+    tourNow: '立即前往',
+    guestPassBadge: '客席演出通行證',
+    guestPassHint: '正使用客席演出通行證 — 完成挑戰即可永久解鎖此舞台！',
+    unlockedLabel: '已解鎖',
+    lockedLabel: '未解鎖',
+    membersUnit: '位樂手',
+    songsUnit: '首歌',
     jukebox: '音樂庫',
     badges: '徽章',
     inviteToStage: '邀請上台',
@@ -160,6 +176,15 @@ export const I18N: Record<Locale, StudioCopy> = {
     addSteps: 'Add 4 steps',
     removeSteps: 'Remove 4 steps',
     stageBackdrop: 'Stage Backdrop',
+    stageUnlockedToastPrefix: 'New Stage Unlocked:',
+    tourNow: 'Tour Now!',
+    guestPassBadge: 'Guest Performance Pass',
+    guestPassHint:
+      'Temporary Guest Pass — complete the challenge to unlock permanently!',
+    unlockedLabel: 'Unlocked',
+    lockedLabel: 'Locked',
+    membersUnit: 'members',
+    songsUnit: 'songs',
     jukebox: 'Jukebox',
     badges: 'Badges',
     inviteToStage: 'Invite to stage',

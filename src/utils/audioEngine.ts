@@ -100,9 +100,9 @@ export class BandAudioEngine {
       this.disposables.push(channel);
     }
 
-    // 1. Woodblock & Claves (hollow wooden "tok-tok" with snappy teak attack)
+    // 1. Woodblock & Claves (hollow wooden "tok-tok" with snappy hardwood crack)
     const woodblockChan = this.channels.woodblock!;
-    const woodblockTrim = new Tone.Volume(-4).connect(woodblockChan);
+    const woodblockTrim = new Tone.Volume(-2).connect(woodblockChan);
     const woodblockHigh = new Tone.MembraneSynth({
       pitchDecay: 0.014,
       octaves: 2.4,
@@ -117,12 +117,12 @@ export class BandAudioEngine {
       envelope: { attack: 0.001, decay: 0.085, sustain: 0, release: 0.035 },
     }).connect(woodblockTrim);
 
-    const clavesFilter = new Tone.Filter(2600, 'bandpass', -12);
-    clavesFilter.Q.value = 3.0;
+    const clavesFilter = new Tone.Filter(1200, 'highpass', -12);
+    clavesFilter.Q.value = 0.7;
     clavesFilter.connect(woodblockTrim);
     const woodblockClaves = new Tone.Synth({
-      oscillator: { type: 'triangle' },
-      envelope: { attack: 0.001, decay: 0.045, sustain: 0, release: 0.02 },
+      oscillator: { type: 'sine' },
+      envelope: { attack: 0.001, decay: 0.08, sustain: 0, release: 0.04 },
     }).connect(clavesFilter);
 
     // 2. Triangle, Tambourine & Hand Clap (lifted trim & opened speaker filters)
@@ -281,16 +281,14 @@ export class BandAudioEngine {
     }).connect(pianoFilter);
 
     // 7. Guitar & Bass (punchy plucked attack with warm acoustic body, 1 octave down)
-    const bassTrim = new Tone.Volume(-1.5).connect(this.channels.guitar_bass!);
-    const bassFilter = new Tone.Filter(1400, 'lowpass', -12);
-    bassFilter.Q.value = 1.6;
-    bassFilter.connect(bassTrim);
+    const bassTrim = new Tone.Volume(6).connect(this.channels.guitar_bass!);
+    const bassFilter = new Tone.Filter(2200, 'lowpass', -12).connect(bassTrim);
     const guitarBass = new Tone.PolySynth(Tone.FMSynth, {
       harmonicity: 2,
       modulationIndex: 2.4,
       oscillator: { type: 'triangle' },
       modulation: { type: 'sawtooth' },
-      envelope: { attack: 0.004, decay: 0.35, sustain: 0.15, release: 0.25 },
+      envelope: { attack: 0.004, decay: 0.45, sustain: 0.5, release: 0.3 },
       modulationEnvelope: {
         attack: 0.002,
         decay: 0.14,
@@ -483,7 +481,7 @@ export class BandAudioEngine {
         p.woodblockLow.triggerAttackRelease('D5', '16n', t, 0.85);
       } else {
         const t = this.safeVoiceTime('wb_clave', requestedTime);
-        p.woodblockClaves.triggerAttackRelease('E6', '32n', t, 0.82);
+        p.woodblockClaves.triggerAttackRelease('E6', '16n', t, 0.95);
       }
       return;
     }
