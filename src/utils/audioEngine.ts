@@ -37,13 +37,13 @@ interface PercussionVoices {
   woodblockHigh: Tone.MembraneSynth;
   woodblockLow: Tone.MembraneSynth;
   woodblockClaves: Tone.Synth;
-  triangle: Tone.MetalSynth;
+  triangle: Tone.FMSynth;
   tambourine: Tone.NoiseSynth;
   handClap: Tone.NoiseSynth;
   lionDrum: Tone.MembraneSynth;
   snareNoise: Tone.NoiseSynth;
   snareBody: Tone.MembraneSynth;
-  gongCymbal: Tone.MetalSynth;
+  gongCymbal: Tone.FMSynth;
 }
 
 function clampPercent(value: number): number {
@@ -127,13 +127,19 @@ export class BandAudioEngine {
 
     // 2. Triangle, Tambourine & Hand Clap (lifted trim & opened speaker filters)
     const triChan = this.channels.triangle_tambourine!;
-    const triTrim = new Tone.Volume(-2).connect(triChan);
-    const triangle = new Tone.MetalSynth({
-      harmonicity: 5.1,
-      modulationIndex: 18,
-      resonance: 4800,
-      octaves: 1.5,
-      envelope: { attack: 0.001, decay: 0.55, release: 0.2 },
+    const triTrim = new Tone.Volume(0).connect(triChan);
+    const triangle = new Tone.FMSynth({
+      harmonicity: 3.01,
+      modulationIndex: 2.2,
+      oscillator: { type: 'sine' },
+      modulation: { type: 'sine' },
+      envelope: { attack: 0.001, decay: 1.2, sustain: 0.0, release: 0.8 },
+      modulationEnvelope: {
+        attack: 0.001,
+        decay: 0.35,
+        sustain: 0.0,
+        release: 0.3,
+      },
     }).connect(triTrim);
 
     const tambTrim = new Tone.Volume(-3).connect(triChan);
@@ -158,10 +164,10 @@ export class BandAudioEngine {
     const drumChan = this.channels.chinese_drum!;
     const lionDrumTrim = new Tone.Volume(-4).connect(drumChan);
     const lionDrum = new Tone.MembraneSynth({
-      pitchDecay: 0.05,
-      octaves: 4.2,
-      oscillator: { type: 'sine' },
-      envelope: { attack: 0.002, decay: 0.35, sustain: 0.01, release: 0.16 },
+      pitchDecay: 0.04,
+      octaves: 3.0,
+      oscillator: { type: 'triangle' },
+      envelope: { attack: 0.002, decay: 0.38, sustain: 0.0, release: 0.2 },
     }).connect(lionDrumTrim);
 
     const snareTrim = new Tone.Volume(-5).connect(drumChan);
@@ -181,13 +187,19 @@ export class BandAudioEngine {
       envelope: { attack: 0.001, decay: 0.08, sustain: 0, release: 0.03 },
     }).connect(snareBodyTrim);
 
-    const gongTrim = new Tone.Volume(-7).connect(drumChan);
-    const gongCymbal = new Tone.MetalSynth({
-      harmonicity: 3.7,
-      modulationIndex: 28,
-      resonance: 2400,
-      octaves: 1.8,
-      envelope: { attack: 0.004, decay: 0.9, release: 0.5 },
+    const gongTrim = new Tone.Volume(-4).connect(drumChan);
+    const gongCymbal = new Tone.FMSynth({
+      harmonicity: 1.58,
+      modulationIndex: 4.8,
+      oscillator: { type: 'sine' },
+      modulation: { type: 'triangle' },
+      envelope: { attack: 0.008, decay: 1.1, sustain: 0.0, release: 0.9 },
+      modulationEnvelope: {
+        attack: 0.004,
+        decay: 0.6,
+        sustain: 0.1,
+        release: 0.5,
+      },
     }).connect(gongTrim);
 
     this.percussion = {
@@ -479,7 +491,7 @@ export class BandAudioEngine {
     if (instrumentId === 'triangle_tambourine') {
       if (rowIndex === 0) {
         const t = this.safeVoiceTime('tri_ping', requestedTime);
-        p.triangle.triggerAttackRelease('F#6', 0.55, t, 0.9);
+        p.triangle.triggerAttackRelease('G6', '2n', t, 0.95);
       } else if (rowIndex === 1) {
         const t = this.safeVoiceTime('tri_tamb', requestedTime);
         p.tambourine.triggerAttackRelease('16n', t, 0.85);
@@ -493,7 +505,7 @@ export class BandAudioEngine {
     // chinese_drum
     if (rowIndex === 0) {
       const t = this.safeVoiceTime('cd_lion', requestedTime);
-      p.lionDrum.triggerAttackRelease('C2', '8n', t, 0.9);
+      p.lionDrum.triggerAttackRelease('C3', '8n', t, 0.9);
     } else if (rowIndex === 1) {
       const tNoise = this.safeVoiceTime('cd_snare_n', requestedTime);
       const tBody = this.safeVoiceTime('cd_snare_b', requestedTime);
@@ -501,7 +513,7 @@ export class BandAudioEngine {
       p.snareBody.triggerAttackRelease('E3', '16n', tBody, 0.7);
     } else {
       const t = this.safeVoiceTime('cd_gong', requestedTime);
-      p.gongCymbal.triggerAttackRelease('G3', 0.9, t, 0.8);
+      p.gongCymbal.triggerAttackRelease('D4', '2n', t, 0.88);
     }
   }
 
