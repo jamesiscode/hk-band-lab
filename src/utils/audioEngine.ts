@@ -100,94 +100,94 @@ export class BandAudioEngine {
       this.disposables.push(channel);
     }
 
-    // 1. Woodblock & Claves
+    // 1. Woodblock & Claves (hollow wooden "tok-tok" with snappy teak attack)
     const woodblockChan = this.channels.woodblock!;
-    const woodblockTrim = new Tone.Volume(-6).connect(woodblockChan);
+    const woodblockTrim = new Tone.Volume(-4).connect(woodblockChan);
     const woodblockHigh = new Tone.MembraneSynth({
-      pitchDecay: 0.015,
-      octaves: 2.2,
+      pitchDecay: 0.014,
+      octaves: 2.4,
       oscillator: { type: 'sine' },
-      envelope: { attack: 0.001, decay: 0.07, sustain: 0, release: 0.03 },
+      envelope: { attack: 0.001, decay: 0.065, sustain: 0, release: 0.03 },
     }).connect(woodblockTrim);
 
     const woodblockLow = new Tone.MembraneSynth({
-      pitchDecay: 0.018,
-      octaves: 2.0,
+      pitchDecay: 0.016,
+      octaves: 2.2,
       oscillator: { type: 'sine' },
-      envelope: { attack: 0.001, decay: 0.09, sustain: 0, release: 0.04 },
+      envelope: { attack: 0.001, decay: 0.085, sustain: 0, release: 0.035 },
     }).connect(woodblockTrim);
 
-    const clavesFilter = new Tone.Filter(2500, 'bandpass', -12);
-    clavesFilter.Q.value = 2.5;
+    const clavesFilter = new Tone.Filter(2600, 'bandpass', -12);
+    clavesFilter.Q.value = 3.0;
     clavesFilter.connect(woodblockTrim);
     const woodblockClaves = new Tone.Synth({
       oscillator: { type: 'triangle' },
       envelope: { attack: 0.001, decay: 0.045, sustain: 0, release: 0.02 },
     }).connect(clavesFilter);
 
-    // 2. Triangle & Tambourine
+    // 2. Triangle, Tambourine & Hand Clap (lifted trim & opened speaker filters)
     const triChan = this.channels.triangle_tambourine!;
-    const triTrim = new Tone.Volume(-11).connect(triChan);
+    const triTrim = new Tone.Volume(-2).connect(triChan);
     const triangle = new Tone.MetalSynth({
       harmonicity: 5.1,
       modulationIndex: 18,
-      resonance: 5200,
+      resonance: 4800,
       octaves: 1.5,
-      envelope: { attack: 0.001, decay: 0.35, release: 0.15 },
+      envelope: { attack: 0.001, decay: 0.55, release: 0.2 },
     }).connect(triTrim);
 
-    const tambTrim = new Tone.Volume(-9).connect(triChan);
-    const tambFilter = new Tone.Filter(6500, 'highpass', -12).connect(
-      tambTrim
-    );
+    const tambTrim = new Tone.Volume(-3).connect(triChan);
+    const tambFilter = new Tone.Filter(2400, 'highpass', -12);
+    tambFilter.Q.value = 1.2;
+    tambFilter.connect(tambTrim);
     const tambourine = new Tone.NoiseSynth({
       noise: { type: 'white' },
-      envelope: { attack: 0.002, decay: 0.11, sustain: 0, release: 0.04 },
+      envelope: { attack: 0.002, decay: 0.12, sustain: 0, release: 0.04 },
     }).connect(tambFilter);
 
-    const clapTrim = new Tone.Volume(-7).connect(triChan);
-    const clapFilter = new Tone.Filter(1400, 'bandpass', -12);
+    const clapTrim = new Tone.Volume(-4).connect(triChan);
+    const clapFilter = new Tone.Filter(1500, 'bandpass', -12);
     clapFilter.Q.value = 1.8;
     clapFilter.connect(clapTrim);
     const handClap = new Tone.NoiseSynth({
       noise: { type: 'pink' },
-      envelope: { attack: 0.003, decay: 0.09, sustain: 0, release: 0.04 },
+      envelope: { attack: 0.002, decay: 0.12, sustain: 0, release: 0.04 },
     }).connect(clapFilter);
 
-    // 3. Chinese Drum & Snare
+    // 3. Chinese Drum, Snare & Gong
     const drumChan = this.channels.chinese_drum!;
-    const lionDrumTrim = new Tone.Volume(-5.5).connect(drumChan);
+    const lionDrumTrim = new Tone.Volume(-4).connect(drumChan);
     const lionDrum = new Tone.MembraneSynth({
-      pitchDecay: 0.06,
-      octaves: 4.5,
+      pitchDecay: 0.05,
+      octaves: 4.2,
       oscillator: { type: 'sine' },
-      envelope: { attack: 0.002, decay: 0.38, sustain: 0.01, release: 0.18 },
+      envelope: { attack: 0.002, decay: 0.35, sustain: 0.01, release: 0.16 },
     }).connect(lionDrumTrim);
 
-    const snareTrim = new Tone.Volume(-7).connect(drumChan);
-    const snareFilter = new Tone.Filter(2000, 'bandpass', -12);
-    snareFilter.Q.value = 0.9;
+    const snareTrim = new Tone.Volume(-5).connect(drumChan);
+    const snareFilter = new Tone.Filter(2200, 'bandpass', -12);
+    snareFilter.Q.value = 1.1;
     snareFilter.connect(snareTrim);
     const snareNoise = new Tone.NoiseSynth({
       noise: { type: 'white' },
-      envelope: { attack: 0.001, decay: 0.14, sustain: 0, release: 0.05 },
+      envelope: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.04 },
     }).connect(snareFilter);
 
-    const snareBodyTrim = new Tone.Volume(-8).connect(drumChan);
+    const snareBodyTrim = new Tone.Volume(-6).connect(drumChan);
     const snareBody = new Tone.MembraneSynth({
-      pitchDecay: 0.02,
-      octaves: 2.5,
+      pitchDecay: 0.015,
+      octaves: 2.2,
       oscillator: { type: 'sine' },
-      envelope: { attack: 0.001, decay: 0.09, sustain: 0, release: 0.03 },
+      envelope: { attack: 0.001, decay: 0.08, sustain: 0, release: 0.03 },
     }).connect(snareBodyTrim);
 
-    const gongTrim = new Tone.Volume(-12).connect(drumChan);
+    const gongTrim = new Tone.Volume(-7).connect(drumChan);
     const gongCymbal = new Tone.MetalSynth({
       harmonicity: 3.7,
       modulationIndex: 28,
       resonance: 2400,
       octaves: 1.8,
-      envelope: { attack: 0.005, decay: 0.75, release: 0.45 },
+      envelope: { attack: 0.004, decay: 0.9, release: 0.5 },
     }).connect(gongTrim);
 
     this.percussion = {
@@ -228,79 +228,107 @@ export class BandAudioEngine {
       gongCymbal
     );
 
-    // 4. Xylophone
-    const xylophone = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: 'triangle' },
-      envelope: { attack: 0.002, decay: 0.18, sustain: 0.02, release: 0.18 },
-    }).connect(this.channels.xylophone!);
-
-    // 5. Soprano Recorder (woodwind sine, 1 octave up)
-    const recorderTrim = new Tone.Volume(-2.5).connect(this.channels.recorder!);
-    const recorder = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: 'sine' },
-      envelope: { attack: 0.035, decay: 0.08, sustain: 0.65, release: 0.14 },
-    }).connect(recorderTrim);
-
-    // 6. Melodica & Piano (warm FM classroom keyboard)
-    const pianoTrim = new Tone.Volume(-2).connect(
-      this.channels.piano_melodica!
+    // 4. Xylophone (crisp wooden/metal mallet FM synth, 1 octave up: C5-E6)
+    const xylophoneTrim = new Tone.Volume(-1.5).connect(
+      this.channels.xylophone!
     );
-    const pianoMelodica = new Tone.PolySynth(Tone.FMSynth, {
-      harmonicity: 2,
-      modulationIndex: 1.8,
-      oscillator: { type: 'triangle' },
-      modulation: { type: 'sine' },
-      envelope: { attack: 0.012, decay: 0.18, sustain: 0.38, release: 0.28 },
-      modulationEnvelope: {
-        attack: 0.01,
-        decay: 0.12,
-        sustain: 0.2,
-        release: 0.2,
-      },
-    }).connect(pianoTrim);
-
-    // 7. Guitar & Bass (warm plucked bass, 1 octave down)
-    const bassFilter = new Tone.Filter(1100, 'lowpass', -12).connect(
-      this.channels.guitar_bass!
-    );
-    const guitarBass = new Tone.PolySynth(Tone.Synth, {
-      oscillator: { type: 'triangle' },
-      envelope: { attack: 0.006, decay: 0.24, sustain: 0.15, release: 0.22 },
-    }).connect(bassFilter);
-
-    // 8. Guzheng (bright plucked zither with resonant decay)
-    const guzhengTrim = new Tone.Volume(-1.5).connect(this.channels.guzheng!);
-    const guzheng = new Tone.PolySynth(Tone.FMSynth, {
-      harmonicity: 3.01,
-      modulationIndex: 4.5,
+    const xylophone = new Tone.PolySynth(Tone.FMSynth, {
+      harmonicity: 3.5,
+      modulationIndex: 2.8,
       oscillator: { type: 'sine' },
       modulation: { type: 'triangle' },
-      envelope: { attack: 0.003, decay: 0.45, sustain: 0.08, release: 0.65 },
+      envelope: { attack: 0.001, decay: 0.28, sustain: 0.02, release: 0.22 },
+      modulationEnvelope: {
+        attack: 0.001,
+        decay: 0.08,
+        sustain: 0,
+        release: 0.08,
+      },
+    }).connect(xylophoneTrim);
+
+    // 5. Soprano Recorder (pure sweet classroom woodwind, 1 octave up)
+    const recorderTrim = new Tone.Volume(-3).connect(this.channels.recorder!);
+    const recorderFilter = new Tone.Filter(3800, 'lowpass', -12).connect(
+      recorderTrim
+    );
+    const recorder = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'triangle' },
+      envelope: { attack: 0.025, decay: 0.12, sustain: 0.7, release: 0.18 },
+    }).connect(recorderFilter);
+
+    // 6. Melodica & Piano (reedy accordion/keyboard pulse harmonics)
+    const pianoTrim = new Tone.Volume(-4.5).connect(
+      this.channels.piano_melodica!
+    );
+    const pianoFilter = new Tone.Filter(2800, 'lowpass', -12).connect(
+      pianoTrim
+    );
+    const pianoMelodica = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'pulse', width: 0.35 },
+      envelope: { attack: 0.01, decay: 0.2, sustain: 0.55, release: 0.25 },
+    }).connect(pianoFilter);
+
+    // 7. Guitar & Bass (punchy plucked attack with warm acoustic body, 1 octave down)
+    const bassTrim = new Tone.Volume(-1.5).connect(this.channels.guitar_bass!);
+    const bassFilter = new Tone.Filter(1400, 'lowpass', -12);
+    bassFilter.Q.value = 1.6;
+    bassFilter.connect(bassTrim);
+    const guitarBass = new Tone.PolySynth(Tone.FMSynth, {
+      harmonicity: 2,
+      modulationIndex: 2.4,
+      oscillator: { type: 'triangle' },
+      modulation: { type: 'sawtooth' },
+      envelope: { attack: 0.004, decay: 0.35, sustain: 0.15, release: 0.25 },
       modulationEnvelope: {
         attack: 0.002,
-        decay: 0.15,
-        sustain: 0.05,
-        release: 0.2,
+        decay: 0.14,
+        sustain: 0.06,
+        release: 0.12,
+      },
+    }).connect(bassFilter);
+
+    // 8. Guzheng (crystalline plucked silk/nylon zither with long singing decay)
+    const guzhengTrim = new Tone.Volume(-2).connect(this.channels.guzheng!);
+    const guzheng = new Tone.PolySynth(Tone.FMSynth, {
+      harmonicity: 2.98,
+      modulationIndex: 5.0,
+      oscillator: { type: 'sine' },
+      modulation: { type: 'triangle' },
+      envelope: { attack: 0.002, decay: 0.6, sustain: 0.08, release: 0.8 },
+      modulationEnvelope: {
+        attack: 0.002,
+        decay: 0.22,
+        sustain: 0.04,
+        release: 0.24,
       },
     }).connect(guzhengTrim);
 
-    // 9. Erhu (bowed string with gentle vibrato)
-    const erhuTrim = new Tone.Volume(-1).connect(this.channels.erhu!);
-    const erhuVibrato = new Tone.Vibrato(5.5, 0.12).connect(erhuTrim);
-    const erhuFilter = new Tone.Filter(1450, 'bandpass', -12);
-    erhuFilter.Q.value = 1.4;
+    // 9. Erhu (expressive bowed two-string fiddle with resonant wooden soundbox)
+    const erhuTrim = new Tone.Volume(0).connect(this.channels.erhu!);
+    const erhuVibrato = new Tone.Vibrato(5.8, 0.15).connect(erhuTrim);
+    const erhuFilter = new Tone.Filter(1200, 'bandpass', -12);
+    erhuFilter.Q.value = 2.2;
     erhuFilter.connect(erhuVibrato);
     const erhu = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'sawtooth' },
-      envelope: { attack: 0.06, decay: 0.12, sustain: 0.68, release: 0.22 },
+      envelope: { attack: 0.05, decay: 0.14, sustain: 0.72, release: 0.24 },
     }).connect(erhuFilter);
 
-    // 10. Dizi (airy bamboo flute 1 octave up with subtle vibrato)
-    const diziTrim = new Tone.Volume(-2).connect(this.channels.dizi!);
-    const diziVibrato = new Tone.Vibrato(5.2, 0.08).connect(diziTrim);
-    const dizi = new Tone.PolySynth(Tone.Synth, {
+    // 10. Dizi (authentic "di mo" bamboo membrane buzz, 1 octave up)
+    const diziTrim = new Tone.Volume(-3).connect(this.channels.dizi!);
+    const diziVibrato = new Tone.Vibrato(5.5, 0.14).connect(diziTrim);
+    const dizi = new Tone.PolySynth(Tone.FMSynth, {
+      harmonicity: 2.0,
+      modulationIndex: 1.4,
       oscillator: { type: 'sine' },
-      envelope: { attack: 0.03, decay: 0.1, sustain: 0.6, release: 0.18 },
+      modulation: { type: 'sawtooth' },
+      envelope: { attack: 0.015, decay: 0.1, sustain: 0.65, release: 0.2 },
+      modulationEnvelope: {
+        attack: 0.015,
+        decay: 0.12,
+        sustain: 0.7,
+        release: 0.18,
+      },
     }).connect(diziVibrato);
 
     this.melodicSynths = {
@@ -314,11 +342,15 @@ export class BandAudioEngine {
     };
 
     this.disposables.push(
+      xylophoneTrim,
       xylophone,
       recorderTrim,
+      recorderFilter,
       recorder,
       pianoTrim,
+      pianoFilter,
       pianoMelodica,
+      bassTrim,
       bassFilter,
       guitarBass,
       guzhengTrim,
@@ -396,7 +428,13 @@ export class BandAudioEngine {
   }
 
   private getOctaveShift(instrumentId: MelodicInstrumentId): number {
-    if (instrumentId === 'recorder' || instrumentId === 'dizi') return 1;
+    if (
+      instrumentId === 'xylophone' ||
+      instrumentId === 'recorder' ||
+      instrumentId === 'dizi'
+    ) {
+      return 1;
+    }
     if (instrumentId === 'guitar_bass') return -1;
     return 0;
   }
@@ -427,13 +465,13 @@ export class BandAudioEngine {
     if (instrumentId === 'woodblock') {
       if (rowIndex === 0) {
         const t = this.safeVoiceTime('wb_high', requestedTime);
-        p.woodblockHigh.triggerAttackRelease('G5', '16n', t, 0.75);
+        p.woodblockHigh.triggerAttackRelease('G5', '16n', t, 0.85);
       } else if (rowIndex === 1) {
         const t = this.safeVoiceTime('wb_low', requestedTime);
-        p.woodblockLow.triggerAttackRelease('D5', '16n', t, 0.75);
+        p.woodblockLow.triggerAttackRelease('D5', '16n', t, 0.85);
       } else {
         const t = this.safeVoiceTime('wb_clave', requestedTime);
-        p.woodblockClaves.triggerAttackRelease('E6', '32n', t, 0.7);
+        p.woodblockClaves.triggerAttackRelease('E6', '32n', t, 0.82);
       }
       return;
     }
@@ -441,13 +479,13 @@ export class BandAudioEngine {
     if (instrumentId === 'triangle_tambourine') {
       if (rowIndex === 0) {
         const t = this.safeVoiceTime('tri_ping', requestedTime);
-        p.triangle.triggerAttackRelease('C6', '8n', t, 0.7);
+        p.triangle.triggerAttackRelease('F#6', 0.55, t, 0.9);
       } else if (rowIndex === 1) {
         const t = this.safeVoiceTime('tri_tamb', requestedTime);
-        p.tambourine.triggerAttackRelease('16n', t, 0.65);
+        p.tambourine.triggerAttackRelease('16n', t, 0.85);
       } else {
         const t = this.safeVoiceTime('tri_clap', requestedTime);
-        p.handClap.triggerAttackRelease('16n', t, 0.72);
+        p.handClap.triggerAttackRelease('16n', t, 0.82);
       }
       return;
     }
@@ -455,15 +493,15 @@ export class BandAudioEngine {
     // chinese_drum
     if (rowIndex === 0) {
       const t = this.safeVoiceTime('cd_lion', requestedTime);
-      p.lionDrum.triggerAttackRelease('C2', '8n', t, 0.82);
+      p.lionDrum.triggerAttackRelease('C2', '8n', t, 0.9);
     } else if (rowIndex === 1) {
       const tNoise = this.safeVoiceTime('cd_snare_n', requestedTime);
       const tBody = this.safeVoiceTime('cd_snare_b', requestedTime);
-      p.snareNoise.triggerAttackRelease('16n', tNoise, 0.68);
-      p.snareBody.triggerAttackRelease('D3', '16n', tBody, 0.6);
+      p.snareNoise.triggerAttackRelease('16n', tNoise, 0.78);
+      p.snareBody.triggerAttackRelease('E3', '16n', tBody, 0.7);
     } else {
       const t = this.safeVoiceTime('cd_gong', requestedTime);
-      p.gongCymbal.triggerAttackRelease('G3', '4n', t, 0.7);
+      p.gongCymbal.triggerAttackRelease('G3', 0.9, t, 0.8);
     }
   }
 
