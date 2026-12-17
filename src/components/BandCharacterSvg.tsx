@@ -1,9 +1,13 @@
+import type { CSSProperties } from 'react';
 import type { InstrumentId } from '../types/band';
+
+export type LookDirection = 'left' | 'right' | 'center';
 
 export interface BandCharacterSvgProps {
   instrumentId: InstrumentId;
   active?: boolean;
   hitCount?: number;
+  lookDirection?: LookDirection;
   size?: number;
   className?: string;
 }
@@ -14,6 +18,7 @@ interface CharacterArtworkProps {
   leftHitKey: number;
   rightHitKey: number;
   isOddHit: boolean;
+  lookDirection: LookDirection;
 }
 
 const XYLOPHONE_BARS = [
@@ -27,12 +32,39 @@ const XYLOPHONE_BARS = [
 
 const MELODICA_WHITE_KEYS = [33, 40.7, 48.4, 56.1, 63.8, 71.5, 79.2] as const;
 
+function getHeadGlanceStyle(
+  direction: LookDirection,
+  origin: string,
+  deg = 4,
+  tx = 2.5
+): CSSProperties {
+  const sign = direction === 'left' ? -1 : direction === 'right' ? 1 : 0;
+  return {
+    transformBox: 'view-box',
+    transformOrigin: origin,
+    transform: `translateX(${sign * tx}px) rotate(${sign * deg}deg)`,
+    transition: 'transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1)',
+  };
+}
+
+function getFaceShiftStyle(
+  direction: LookDirection,
+  tx = 1.5
+): CSSProperties {
+  const sign = direction === 'left' ? -1 : direction === 'right' ? 1 : 0;
+  return {
+    transform: `translateX(${sign * tx}px)`,
+    transition: 'transform 220ms ease-out',
+  };
+}
+
 function CharacterArtwork({
   id,
   effectiveHit,
   leftHitKey,
   rightHitKey,
   isOddHit,
+  lookDirection,
 }: CharacterArtworkProps) {
   const isHit = effectiveHit > 0;
 
@@ -41,25 +73,29 @@ function CharacterArtwork({
       // Lion Dance Cub: alternating left-stick / right-stick + pulsing drumhead & ripples
       return (
         <g>
-          {/* Head & ears with subtle beat nod */}
-          <g
-            key={`cd-h-${effectiveHit}`}
-            className={isHit ? 'anim-head-bob' : ''}
-            style={{ transformOrigin: '60px 44px' }}
-          >
-            <circle cx="33" cy="28" r="10" fill="#fde047" stroke="#991b1b" strokeWidth="2.2" />
-            <circle cx="87" cy="28" r="10" fill="#fde047" stroke="#991b1b" strokeWidth="2.2" />
-            <circle cx="60" cy="44" r="25" fill="#dc2626" stroke="#7f1d1d" strokeWidth="2.4" />
-            <path d="M55 22 L60 11 L65 22 Z" fill="#facc15" stroke="#854d0e" strokeWidth="2" />
-            <circle cx="47" cy="36" r="5.5" fill="#fef08a" stroke="#ca8a04" strokeWidth="1.4" />
-            <circle cx="73" cy="36" r="5.5" fill="#fef08a" stroke="#ca8a04" strokeWidth="1.4" />
-            <ellipse cx="60" cy="50" rx="18" ry="13" fill="#fef3c7" />
-            <circle cx="50" cy="47" r="3.2" fill="#0f172a" />
-            <circle cx="70" cy="47" r="3.2" fill="#0f172a" />
-            <circle cx="51" cy="45.8" r="1" fill="#ffffff" />
-            <circle cx="71" cy="45.8" r="1" fill="#ffffff" />
-            <ellipse cx="60" cy="52" rx="4.2" ry="2.8" fill="#ef4444" />
-            <path d="M53 56 Q60 61 67 56" stroke="#7f1d1d" strokeWidth="2" strokeLinecap="round" fill="none" />
+          {/* Head & ears with smooth glance + subtle beat nod */}
+          <g style={getHeadGlanceStyle(lookDirection, '60px 44px')}>
+            <g
+              key={`cd-h-${effectiveHit}`}
+              className={isHit ? 'anim-head-bob' : ''}
+              style={{ transformOrigin: '60px 44px' }}
+            >
+              <circle cx="33" cy="28" r="10" fill="#fde047" stroke="#991b1b" strokeWidth="2.2" />
+              <circle cx="87" cy="28" r="10" fill="#fde047" stroke="#991b1b" strokeWidth="2.2" />
+              <circle cx="60" cy="44" r="25" fill="#dc2626" stroke="#7f1d1d" strokeWidth="2.4" />
+              <path d="M55 22 L60 11 L65 22 Z" fill="#facc15" stroke="#854d0e" strokeWidth="2" />
+              <circle cx="47" cy="36" r="5.5" fill="#fef08a" stroke="#ca8a04" strokeWidth="1.4" />
+              <circle cx="73" cy="36" r="5.5" fill="#fef08a" stroke="#ca8a04" strokeWidth="1.4" />
+              <ellipse cx="60" cy="50" rx="18" ry="13" fill="#fef3c7" />
+              <g style={getFaceShiftStyle(lookDirection)}>
+                <circle cx="50" cy="47" r="3.2" fill="#0f172a" />
+                <circle cx="70" cy="47" r="3.2" fill="#0f172a" />
+                <circle cx="51" cy="45.8" r="1" fill="#ffffff" />
+                <circle cx="71" cy="45.8" r="1" fill="#ffffff" />
+                <ellipse cx="60" cy="52" rx="4.2" ry="2.8" fill="#ef4444" />
+                <path d="M53 56 Q60 61 67 56" stroke="#7f1d1d" strokeWidth="2" strokeLinecap="round" fill="none" />
+              </g>
+            </g>
           </g>
 
           {/* Drum body */}
@@ -150,18 +186,22 @@ function CharacterArtwork({
           </g>
 
           {/* Head */}
-          <g
-            key={`wb-h-${effectiveHit}`}
-            className={isHit ? 'anim-head-bob' : ''}
-            style={{ transformOrigin: '32px 54px' }}
-          >
-            <circle cx="32" cy="54" r="15.5" fill="#4ade80" stroke="#14532d" strokeWidth="2.3" />
-            <circle cx="27" cy="50" r="2.5" fill="#1e293b" />
-            <circle cx="37" cy="50" r="2.5" fill="#1e293b" />
-            <circle cx="28" cy="49" r="0.8" fill="#ffffff" />
-            <circle cx="38" cy="49" r="0.8" fill="#ffffff" />
-            <ellipse cx="23" cy="55" rx="3" ry="1.8" fill="#fb7185" opacity="0.65" />
-            <path d="M28 57 Q32 61 36 57" stroke="#14532d" strokeWidth="2" strokeLinecap="round" fill="none" />
+          <g style={getHeadGlanceStyle(lookDirection, '32px 54px', 4, 2)}>
+            <g
+              key={`wb-h-${effectiveHit}`}
+              className={isHit ? 'anim-head-bob' : ''}
+              style={{ transformOrigin: '32px 54px' }}
+            >
+              <circle cx="32" cy="54" r="15.5" fill="#4ade80" stroke="#14532d" strokeWidth="2.3" />
+              <g style={getFaceShiftStyle(lookDirection)}>
+                <circle cx="27" cy="50" r="2.5" fill="#1e293b" />
+                <circle cx="37" cy="50" r="2.5" fill="#1e293b" />
+                <circle cx="28" cy="49" r="0.8" fill="#ffffff" />
+                <circle cx="38" cy="49" r="0.8" fill="#ffffff" />
+                <ellipse cx="23" cy="55" rx="3" ry="1.8" fill="#fb7185" opacity="0.65" />
+                <path d="M28 57 Q32 61 36 57" stroke="#14532d" strokeWidth="2" strokeLinecap="round" fill="none" />
+              </g>
+            </g>
           </g>
 
           {/* Woodblock body */}
@@ -217,18 +257,20 @@ function CharacterArtwork({
           <circle cx="60" cy="27.5" r="2" fill="#fde047" />
 
           {/* Friendly window face */}
-          <g
-            key={`tt-h-${effectiveHit}`}
-            className={isHit ? 'anim-head-bob' : ''}
-            style={{ transformOrigin: '60px 44px' }}
-          >
-            <circle cx="49" cy="43" r="3" fill="#0f172a" />
-            <circle cx="71" cy="43" r="3" fill="#0f172a" />
-            <circle cx="50" cy="42" r="1" fill="#ffffff" />
-            <circle cx="72" cy="42" r="1" fill="#ffffff" />
-            <ellipse cx="43" cy="48" rx="3" ry="1.8" fill="#fda4af" />
-            <ellipse cx="77" cy="48" rx="3" ry="1.8" fill="#fda4af" />
-            <path d="M54 49 Q60 54 66 49" stroke="#0f172a" strokeWidth="2.1" strokeLinecap="round" fill="none" />
+          <g style={getHeadGlanceStyle(lookDirection, '60px 44px', 3, 3)}>
+            <g
+              key={`tt-h-${effectiveHit}`}
+              className={isHit ? 'anim-head-bob' : ''}
+              style={{ transformOrigin: '60px 44px' }}
+            >
+              <circle cx="49" cy="43" r="3" fill="#0f172a" />
+              <circle cx="71" cy="43" r="3" fill="#0f172a" />
+              <circle cx="50" cy="42" r="1" fill="#ffffff" />
+              <circle cx="72" cy="42" r="1" fill="#ffffff" />
+              <ellipse cx="43" cy="48" rx="3" ry="1.8" fill="#fda4af" />
+              <ellipse cx="77" cy="48" rx="3" ry="1.8" fill="#fda4af" />
+              <path d="M54 49 Q60 54 66 49" stroke="#0f172a" strokeWidth="2.1" strokeLinecap="round" fill="none" />
+            </g>
           </g>
 
           {/* Lower deck windows & headlight */}
@@ -320,31 +362,35 @@ function CharacterArtwork({
           <path d="M40 68 Q60 76 80 68" stroke="#1e293b" strokeWidth="7.5" strokeLinecap="round" fill="none" />
 
           {/* Head & bamboo sprout */}
-          <g
-            key={`xy-h-${effectiveHit}`}
-            className={isHit ? 'anim-head-bob' : ''}
-            style={{ transformOrigin: '60px 45px' }}
-          >
-            <circle cx="38" cy="27" r="9" fill="#1e293b" />
-            <circle cx="82" cy="27" r="9" fill="#1e293b" />
-            <path d="M60 22 V13" stroke="#16a34a" strokeWidth="3" strokeLinecap="round" />
-            <ellipse
-              cx="66"
-              cy="14"
-              rx="6"
-              ry="3"
-              fill="#4ade80"
-              stroke="#15803d"
-              strokeWidth="1.4"
-              transform="rotate(-20 66 14)"
-            />
-            <circle cx="60" cy="45" r="22" fill="#ffffff" stroke="#1e293b" strokeWidth="2.3" />
-            <ellipse cx="50" cy="44" rx="6" ry="7.2" fill="#1e293b" transform="rotate(-14 50 44)" />
-            <ellipse cx="70" cy="44" rx="6" ry="7.2" fill="#1e293b" transform="rotate(14 70 44)" />
-            <circle cx="51" cy="43" r="2.2" fill="#ffffff" />
-            <circle cx="69" cy="43" r="2.2" fill="#ffffff" />
-            <ellipse cx="60" cy="51" rx="3.4" ry="2.2" fill="#1e293b" />
-            <path d="M55 56 Q60 60 65 56" stroke="#1e293b" strokeWidth="2" strokeLinecap="round" fill="none" />
+          <g style={getHeadGlanceStyle(lookDirection, '60px 45px')}>
+            <g
+              key={`xy-h-${effectiveHit}`}
+              className={isHit ? 'anim-head-bob' : ''}
+              style={{ transformOrigin: '60px 45px' }}
+            >
+              <circle cx="38" cy="27" r="9" fill="#1e293b" />
+              <circle cx="82" cy="27" r="9" fill="#1e293b" />
+              <path d="M60 22 V13" stroke="#16a34a" strokeWidth="3" strokeLinecap="round" />
+              <ellipse
+                cx="66"
+                cy="14"
+                rx="6"
+                ry="3"
+                fill="#4ade80"
+                stroke="#15803d"
+                strokeWidth="1.4"
+                transform="rotate(-20 66 14)"
+              />
+              <circle cx="60" cy="45" r="22" fill="#ffffff" stroke="#1e293b" strokeWidth="2.3" />
+              <g style={getFaceShiftStyle(lookDirection)}>
+                <ellipse cx="50" cy="44" rx="6" ry="7.2" fill="#1e293b" transform="rotate(-14 50 44)" />
+                <ellipse cx="70" cy="44" rx="6" ry="7.2" fill="#1e293b" transform="rotate(14 70 44)" />
+                <circle cx="51" cy="43" r="2.2" fill="#ffffff" />
+                <circle cx="69" cy="43" r="2.2" fill="#ffffff" />
+                <ellipse cx="60" cy="51" rx="3.4" ry="2.2" fill="#1e293b" />
+                <path d="M55 56 Q60 60 65 56" stroke="#1e293b" strokeWidth="2" strokeLinecap="round" fill="none" />
+              </g>
+            </g>
           </g>
 
           {/* Rainbow xylophone */}
@@ -417,28 +463,32 @@ function CharacterArtwork({
       return (
         <g>
           {/* Bun head & body */}
-          <g
-            key={`pm-h-${effectiveHit}`}
-            className={isHit ? 'anim-head-bob' : ''}
-            style={{ transformOrigin: '60px 58px' }}
-          >
-            <ellipse cx="60" cy="61" rx="30" ry="22" fill="#fde68a" stroke="#92400e" strokeWidth="2.4" />
-            <path d="M31 51 C31 26, 89 26, 89 51 Z" fill="#f59e0b" stroke="#92400e" strokeWidth="2.4" />
-            <path
-              d="M44 33 L54 46 M60 29 L70 46 M46 44 L68 33"
-              stroke="#b45309"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              opacity="0.65"
-            />
-            <rect x="49" y="21" width="22" height="10" rx="3" fill="#fef08a" stroke="#ca8a04" strokeWidth="2" />
-            <circle cx="49" cy="56" r="3" fill="#1e293b" />
-            <circle cx="71" cy="56" r="3" fill="#1e293b" />
-            <circle cx="50" cy="55" r="1" fill="#ffffff" />
-            <circle cx="72" cy="55" r="1" fill="#ffffff" />
-            <ellipse cx="42" cy="61" rx="3.4" ry="2" fill="#fb7185" opacity="0.65" />
-            <ellipse cx="78" cy="61" rx="3.4" ry="2" fill="#fb7185" opacity="0.65" />
-            <path d="M55 62 Q60 66 65 62" stroke="#78350f" strokeWidth="2" strokeLinecap="round" fill="none" />
+          <g style={getHeadGlanceStyle(lookDirection, '60px 64px', 4, 2)}>
+            <g
+              key={`pm-h-${effectiveHit}`}
+              className={isHit ? 'anim-head-bob' : ''}
+              style={{ transformOrigin: '60px 58px' }}
+            >
+              <ellipse cx="60" cy="61" rx="30" ry="22" fill="#fde68a" stroke="#92400e" strokeWidth="2.4" />
+              <path d="M31 51 C31 26, 89 26, 89 51 Z" fill="#f59e0b" stroke="#92400e" strokeWidth="2.4" />
+              <path
+                d="M44 33 L54 46 M60 29 L70 46 M46 44 L68 33"
+                stroke="#b45309"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                opacity="0.65"
+              />
+              <rect x="49" y="21" width="22" height="10" rx="3" fill="#fef08a" stroke="#ca8a04" strokeWidth="2" />
+              <g style={getFaceShiftStyle(lookDirection, 2)}>
+                <circle cx="49" cy="56" r="3" fill="#1e293b" />
+                <circle cx="71" cy="56" r="3" fill="#1e293b" />
+                <circle cx="50" cy="55" r="1" fill="#ffffff" />
+                <circle cx="72" cy="55" r="1" fill="#ffffff" />
+                <ellipse cx="42" cy="61" rx="3.4" ry="2" fill="#fb7185" opacity="0.65" />
+                <ellipse cx="78" cy="61" rx="3.4" ry="2" fill="#fb7185" opacity="0.65" />
+                <path d="M55 62 Q60 66 65 62" stroke="#78350f" strokeWidth="2" strokeLinecap="round" fill="none" />
+              </g>
+            </g>
           </g>
 
           {/* Blow tube */}
@@ -502,16 +552,18 @@ function CharacterArtwork({
           <ellipse cx="60" cy="75" rx="20" ry="16" fill="#ffffff" stroke="#334155" strokeWidth="2.2" />
           <path d="M46 68 C40 50, 44 34, 54 32" stroke="#ffffff" strokeWidth="12" strokeLinecap="round" fill="none" />
           <path d="M46 68 C40 50, 44 34, 54 32" stroke="#334155" strokeWidth="2.2" strokeLinecap="round" fill="none" />
-          <g
-            key={`gz-h-${effectiveHit}`}
-            className={isHit ? 'anim-head-bob' : ''}
-            style={{ transformOrigin: '53px 32px' }}
-          >
-            <circle cx="53" cy="32" r="13" fill="#ffffff" stroke="#334155" strokeWidth="2.2" />
-            <ellipse cx="54" cy="21" rx="6" ry="3.5" fill="#ef4444" />
-            <polygon points="41,32 25,36 41,39" fill="#f59e0b" stroke="#92400e" strokeWidth="1.8" />
-            <circle cx="51" cy="31" r="2.6" fill="#0f172a" />
-            <circle cx="52" cy="30" r="0.8" fill="#ffffff" />
+          <g style={getHeadGlanceStyle(lookDirection, '53px 32px')}>
+            <g
+              key={`gz-h-${effectiveHit}`}
+              className={isHit ? 'anim-head-bob' : ''}
+              style={{ transformOrigin: '53px 32px' }}
+            >
+              <circle cx="53" cy="32" r="13" fill="#ffffff" stroke="#334155" strokeWidth="2.2" />
+              <ellipse cx="54" cy="21" rx="6" ry="3.5" fill="#ef4444" />
+              <polygon points="41,32 25,36 41,39" fill="#f59e0b" stroke="#92400e" strokeWidth="1.8" />
+              <circle cx="51" cy="31" r="2.6" fill="#0f172a" />
+              <circle cx="52" cy="30" r="0.8" fill="#ffffff" />
+            </g>
           </g>
 
           {/* Horizontal Guzheng body */}
@@ -575,25 +627,29 @@ function CharacterArtwork({
           <path d="M40 72 H80 L72 82 H48 Z" fill="#0d9488" />
 
           {/* Head & Star Ferry cap */}
-          <g
-            key={`gb-h-${effectiveHit}`}
-            className={isHit ? 'anim-head-bob' : ''}
-            style={{ transformOrigin: '60px 50px' }}
-          >
-            <circle cx="60" cy="52" r="19" fill="#fed7aa" stroke="#7c2d12" strokeWidth="2.2" />
-            <path d="M38 41 C40 24, 80 24, 82 41 Z" fill="#ffffff" stroke="#0f766e" strokeWidth="2.3" />
-            <rect x="37" y="39" width="46" height="6" rx="3" fill="#0f766e" />
-            <polygon
-              points="60,27 62,32 67,32 63,35 64,40 60,37 56,40 57,35 53,32 58,32"
-              fill="#facc15"
-              stroke="#854d0e"
-              strokeWidth="1"
-            />
-            <circle cx="52" cy="52" r="2.8" fill="#1e293b" />
-            <circle cx="68" cy="52" r="2.8" fill="#1e293b" />
-            <ellipse cx="45" cy="57" rx="3" ry="1.8" fill="#fb7185" opacity="0.6" />
-            <ellipse cx="75" cy="57" rx="3" ry="1.8" fill="#fb7185" opacity="0.6" />
-            <path d="M54 59 Q60 64 66 59" stroke="#7c2d12" strokeWidth="2" strokeLinecap="round" fill="none" />
+          <g style={getHeadGlanceStyle(lookDirection, '60px 52px')}>
+            <g
+              key={`gb-h-${effectiveHit}`}
+              className={isHit ? 'anim-head-bob' : ''}
+              style={{ transformOrigin: '60px 50px' }}
+            >
+              <circle cx="60" cy="52" r="19" fill="#fed7aa" stroke="#7c2d12" strokeWidth="2.2" />
+              <path d="M38 41 C40 24, 80 24, 82 41 Z" fill="#ffffff" stroke="#0f766e" strokeWidth="2.3" />
+              <rect x="37" y="39" width="46" height="6" rx="3" fill="#0f766e" />
+              <polygon
+                points="60,27 62,32 67,32 63,35 64,40 60,37 56,40 57,35 53,32 58,32"
+                fill="#facc15"
+                stroke="#854d0e"
+                strokeWidth="1"
+              />
+              <g style={getFaceShiftStyle(lookDirection)}>
+                <circle cx="52" cy="52" r="2.8" fill="#1e293b" />
+                <circle cx="68" cy="52" r="2.8" fill="#1e293b" />
+                <ellipse cx="45" cy="57" rx="3" ry="1.8" fill="#fb7185" opacity="0.6" />
+                <ellipse cx="75" cy="57" rx="3" ry="1.8" fill="#fb7185" opacity="0.6" />
+                <path d="M54 59 Q60 64 66 59" stroke="#7c2d12" strokeWidth="2" strokeLinecap="round" fill="none" />
+              </g>
+            </g>
           </g>
 
           {/* Guitar & vibrating strings (inner transform keeps CSS animations free) */}
@@ -644,20 +700,24 @@ function CharacterArtwork({
           <ellipse cx="56" cy="72" rx="14" ry="12" fill="#fef3c7" />
 
           {/* Sparrow head */}
-          <g
-            key={`er-h-${effectiveHit}`}
-            className={isHit ? 'anim-head-bob' : ''}
-            style={{ transformOrigin: '56px 42px' }}
-          >
-            <circle cx="56" cy="42" r="17.5" fill="#b45309" stroke="#451a03" strokeWidth="2.3" />
-            <ellipse cx="56" cy="47" rx="12.5" ry="9.5" fill="#fef3c7" />
-            <circle cx="48" cy="42" r="2.7" fill="#0f172a" />
-            <circle cx="64" cy="42" r="2.7" fill="#0f172a" />
-            <circle cx="49" cy="41" r="0.9" fill="#ffffff" />
-            <circle cx="65" cy="41" r="0.9" fill="#ffffff" />
-            <ellipse cx="42" cy="47" rx="2.8" ry="1.8" fill="#fb7185" opacity="0.65" />
-            <ellipse cx="70" cy="47" rx="2.8" ry="1.8" fill="#fb7185" opacity="0.65" />
-            <polygon points="53,46 59,46 56,52" fill="#f59e0b" stroke="#78350f" strokeWidth="1.4" />
+          <g style={getHeadGlanceStyle(lookDirection, '56px 42px')}>
+            <g
+              key={`er-h-${effectiveHit}`}
+              className={isHit ? 'anim-head-bob' : ''}
+              style={{ transformOrigin: '56px 42px' }}
+            >
+              <circle cx="56" cy="42" r="17.5" fill="#b45309" stroke="#451a03" strokeWidth="2.3" />
+              <ellipse cx="56" cy="47" rx="12.5" ry="9.5" fill="#fef3c7" />
+              <g style={getFaceShiftStyle(lookDirection)}>
+                <circle cx="48" cy="42" r="2.7" fill="#0f172a" />
+                <circle cx="64" cy="42" r="2.7" fill="#0f172a" />
+                <circle cx="49" cy="41" r="0.9" fill="#ffffff" />
+                <circle cx="65" cy="41" r="0.9" fill="#ffffff" />
+                <ellipse cx="42" cy="47" rx="2.8" ry="1.8" fill="#fb7185" opacity="0.65" />
+                <ellipse cx="70" cy="47" rx="2.8" ry="1.8" fill="#fb7185" opacity="0.65" />
+                <polygon points="53,46 59,46 56,52" fill="#f59e0b" stroke="#78350f" strokeWidth="1.4" />
+              </g>
+            </g>
           </g>
 
           {/* Upright Erhu */}
@@ -696,41 +756,45 @@ function CharacterArtwork({
       // Pink Dolphin: holds recorder to mouth, tilts gently, animated musical-note puffs float out of tip
       return (
         <g>
-          <g
-            id="dolphin-tilt"
-            key={`rc-t-${effectiveHit}`}
-            className={isHit ? (isOddHit ? 'anim-wind-tilt-a' : 'anim-wind-tilt-b') : ''}
-            style={{ transformOrigin: '56px 76px' }}
-          >
-            <path d="M74 86 Q96 92 98 76 Q88 80 82 76 Z" fill="#f9a8d4" stroke="#9d174d" strokeWidth="2.2" />
-            <path d="M62 24 Q72 16 74 28 Z" fill="#f472b6" stroke="#9d174d" strokeWidth="2" />
-            <path
-              d="M32 62 C28 32, 74 24, 82 54 C87 72, 76 92, 54 92 C38 92, 34 78, 32 62 Z"
-              fill="#fbcfe8"
-              stroke="#9d174d"
-              strokeWidth="2.4"
-            />
-            <ellipse cx="30" cy="60" rx="10" ry="6" fill="#fbcfe8" stroke="#9d174d" strokeWidth="2.2" />
-            <circle cx="46" cy="48" r="3" fill="#1e293b" />
-            <circle cx="62" cy="48" r="3" fill="#1e293b" />
-            <circle cx="47" cy="47" r="1" fill="#ffffff" />
-            <circle cx="63" cy="47" r="1" fill="#ffffff" />
-            <ellipse cx="42" cy="54" rx="3.2" ry="2" fill="#f43f5e" opacity="0.5" />
-            <path d="M48 56 Q54 61 60 56" stroke="#9d174d" strokeWidth="2" strokeLinecap="round" fill="none" />
+          <g style={getHeadGlanceStyle(lookDirection, '56px 76px', 2.5, 1.5)}>
+            <g
+              id="dolphin-tilt"
+              key={`rc-t-${effectiveHit}`}
+              className={isHit ? (isOddHit ? 'anim-wind-tilt-a' : 'anim-wind-tilt-b') : ''}
+              style={{ transformOrigin: '56px 76px' }}
+            >
+              <path d="M74 86 Q96 92 98 76 Q88 80 82 76 Z" fill="#f9a8d4" stroke="#9d174d" strokeWidth="2.2" />
+              <path d="M62 24 Q72 16 74 28 Z" fill="#f472b6" stroke="#9d174d" strokeWidth="2" />
+              <path
+                d="M32 62 C28 32, 74 24, 82 54 C87 72, 76 92, 54 92 C38 92, 34 78, 32 62 Z"
+                fill="#fbcfe8"
+                stroke="#9d174d"
+                strokeWidth="2.4"
+              />
+              <ellipse cx="30" cy="60" rx="10" ry="6" fill="#fbcfe8" stroke="#9d174d" strokeWidth="2.2" />
+              <g style={getHeadGlanceStyle(lookDirection, '54px 52px', 3, 3)}>
+                <circle cx="46" cy="48" r="3" fill="#1e293b" />
+                <circle cx="62" cy="48" r="3" fill="#1e293b" />
+                <circle cx="47" cy="47" r="1" fill="#ffffff" />
+                <circle cx="63" cy="47" r="1" fill="#ffffff" />
+                <ellipse cx="42" cy="54" rx="3.2" ry="2" fill="#f43f5e" opacity="0.5" />
+                <path d="M48 56 Q54 61 60 56" stroke="#9d174d" strokeWidth="2" strokeLinecap="round" fill="none" />
+              </g>
 
-            {/* Recorder held to mouth */}
-            <g transform="rotate(24 44 68)">
-              <rect x="33" y="64" width="52" height="8" rx="3" fill="#fef3c7" stroke="#78350f" strokeWidth="2" />
-              <rect x="33" y="64" width="12" height="8" rx="2" fill="#f43f5e" stroke="#78350f" strokeWidth="1.6" />
-              <circle cx="53" cy="68" r="1.4" fill="#78350f" />
-              <circle cx="60" cy="68" r="1.4" fill="#78350f" />
-              <circle cx="67" cy="68" r="1.4" fill="#78350f" />
-              <circle cx="74" cy="68" r="1.4" fill="#78350f" />
+              {/* Recorder held to mouth */}
+              <g transform="rotate(24 44 68)">
+                <rect x="33" y="64" width="52" height="8" rx="3" fill="#fef3c7" stroke="#78350f" strokeWidth="2" />
+                <rect x="33" y="64" width="12" height="8" rx="2" fill="#f43f5e" stroke="#78350f" strokeWidth="1.6" />
+                <circle cx="53" cy="68" r="1.4" fill="#78350f" />
+                <circle cx="60" cy="68" r="1.4" fill="#78350f" />
+                <circle cx="67" cy="68" r="1.4" fill="#78350f" />
+                <circle cx="74" cy="68" r="1.4" fill="#78350f" />
+              </g>
+
+              {/* Flippers gripping recorder */}
+              <ellipse cx="44" cy="70" rx="7" ry="4" fill="#f472b6" stroke="#9d174d" strokeWidth="1.8" />
+              <ellipse cx="64" cy="74" rx="7" ry="4" fill="#f472b6" stroke="#9d174d" strokeWidth="1.8" />
             </g>
-
-            {/* Flippers gripping recorder */}
-            <ellipse cx="44" cy="70" rx="7" ry="4" fill="#f472b6" stroke="#9d174d" strokeWidth="1.8" />
-            <ellipse cx="64" cy="74" rx="7" ry="4" fill="#f472b6" stroke="#9d174d" strokeWidth="1.8" />
           </g>
 
           {/* Animated musical-note puffs floating out of recorder tip */}
@@ -763,26 +827,32 @@ function CharacterArtwork({
           >
             {/* Tail */}
             <path d="M80 84 Q102 82 98 64 Q94 56 88 62" stroke="#92400e" strokeWidth="5" strokeLinecap="round" fill="none" />
-            {/* Ears */}
-            <circle cx="38" cy="44" r="9" fill="#b45309" stroke="#451a03" strokeWidth="2.2" />
-            <circle cx="38" cy="44" r="5" fill="#fed7aa" />
-            <circle cx="82" cy="44" r="9" fill="#b45309" stroke="#451a03" strokeWidth="2.2" />
-            <circle cx="82" cy="44" r="5" fill="#fed7aa" />
             {/* Body */}
             <ellipse cx="60" cy="76" rx="20" ry="18" fill="#b45309" stroke="#451a03" strokeWidth="2.3" />
             <ellipse cx="60" cy="77" rx="12" ry="12" fill="#fed7aa" />
-            {/* Head */}
-            <circle cx="60" cy="46" r="19" fill="#b45309" stroke="#451a03" strokeWidth="2.3" />
-            <ellipse cx="60" cy="50" rx="14" ry="11" fill="#fed7aa" />
-            {/* Peak Tram crimson cap */}
-            <path d="M43 34 C45 21, 75 21, 77 34 Z" fill="#dc2626" stroke="#7f1d1d" strokeWidth="2" />
-            <rect x="41" y="32" width="38" height="5" rx="2.5" fill="#fde047" stroke="#7f1d1d" strokeWidth="1.4" />
-            {/* Face */}
-            <circle cx="53" cy="46" r="2.8" fill="#0f172a" />
-            <circle cx="67" cy="46" r="2.8" fill="#0f172a" />
-            <circle cx="54" cy="45" r="0.9" fill="#ffffff" />
-            <circle cx="68" cy="45" r="0.9" fill="#ffffff" />
-            <circle cx="60" cy="54" r="2.2" fill="#78350f" />
+
+            {/* Ears, Head, Cap & Face turning together */}
+            <g style={getHeadGlanceStyle(lookDirection, '60px 48px', 4, 2)}>
+              {/* Ears */}
+              <circle cx="38" cy="44" r="9" fill="#b45309" stroke="#451a03" strokeWidth="2.2" />
+              <circle cx="38" cy="44" r="5" fill="#fed7aa" />
+              <circle cx="82" cy="44" r="9" fill="#b45309" stroke="#451a03" strokeWidth="2.2" />
+              <circle cx="82" cy="44" r="5" fill="#fed7aa" />
+              {/* Head */}
+              <circle cx="60" cy="46" r="19" fill="#b45309" stroke="#451a03" strokeWidth="2.3" />
+              <ellipse cx="60" cy="50" rx="14" ry="11" fill="#fed7aa" />
+              {/* Peak Tram crimson cap */}
+              <path d="M43 34 C45 21, 75 21, 77 34 Z" fill="#dc2626" stroke="#7f1d1d" strokeWidth="2" />
+              <rect x="41" y="32" width="38" height="5" rx="2.5" fill="#fde047" stroke="#7f1d1d" strokeWidth="1.4" />
+              {/* Face */}
+              <g style={getFaceShiftStyle(lookDirection)}>
+                <circle cx="53" cy="46" r="2.8" fill="#0f172a" />
+                <circle cx="67" cy="46" r="2.8" fill="#0f172a" />
+                <circle cx="54" cy="45" r="0.9" fill="#ffffff" />
+                <circle cx="68" cy="45" r="0.9" fill="#ffffff" />
+                <circle cx="60" cy="54" r="2.2" fill="#78350f" />
+              </g>
+            </g>
 
             {/* Sideways Bamboo Dizi flute held to mouth */}
             <rect x="43" y="56" width="56" height="7" rx="3" fill="#84cc16" stroke="#365314" strokeWidth="2" />
@@ -821,6 +891,7 @@ export function BandCharacterSvg({
   instrumentId,
   active = false,
   hitCount = 0,
+  lookDirection = 'center',
   size = 96,
   className = '',
 }: BandCharacterSvgProps) {
@@ -844,6 +915,7 @@ export function BandCharacterSvg({
         leftHitKey={leftHitKey}
         rightHitKey={rightHitKey}
         isOddHit={isOddHit}
+        lookDirection={lookDirection}
       />
     </svg>
   );

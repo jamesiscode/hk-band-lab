@@ -17,7 +17,10 @@ interface SequencerGridProps {
   instrument: InstrumentDef;
   isPlaying: boolean;
   currentStep: number;
+  countInEnabled: boolean;
+  countInBeat: number | null;
   onTogglePlay: () => void;
+  onToggleCountIn: () => void;
   onToggleCell: (stepIndex: number, rowIndex: number) => void;
   onChangeTotalSteps: (delta: -4 | 4) => void;
 }
@@ -28,7 +31,10 @@ export function SequencerGrid({
   instrument,
   isPlaying,
   currentStep,
+  countInEnabled,
+  countInBeat,
   onTogglePlay,
+  onToggleCountIn,
   onToggleCell,
   onChangeTotalSteps,
 }: SequencerGridProps) {
@@ -40,6 +46,8 @@ export function SequencerGrid({
   const totalSteps = getEffectiveTotalSteps(song);
   const track = song.tracks[instrument.id];
 
+  const prevTotalStepsRef = useRef(totalSteps);
+
   const scaleNotes = getScaleNotes(song.scale);
   const scaleSolfege = getScaleSolfege(song.scale);
   const rowCount = instrument.isPercussion ? 3 : 8;
@@ -47,9 +55,20 @@ export function SequencerGrid({
   const colWidthPx = instrument.isPercussion ? 48 : 44;
   const stickyOffsetPx = instrument.isPercussion ? 96 : 76;
 
+  // Scroll right when kids tap +4 so newly added step columns come right into view
+  useEffect(() => {
+    if (totalSteps > prevTotalStepsRef.current) {
+      const container = scrollContainerRef.current;
+      if (container) {
+        container.scrollTo({ left: container.scrollWidth, behavior: 'smooth' });
+      }
+    }
+    prevTotalStepsRef.current = totalSteps;
+  }, [totalSteps]);
+
   // Smoothly auto-scroll ONLY the horizontal sheet container during playback
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!isPlaying || countInBeat !== null) return;
     const container = scrollContainerRef.current;
     if (!container) return;
 
@@ -68,7 +87,7 @@ export function SequencerGrid({
       );
       container.scrollTo({ left: targetLeft, behavior: 'smooth' });
     }
-  }, [currentStep, isPlaying, colWidthPx, stickyOffsetPx]);
+  }, [currentStep, isPlaying, countInBeat, colWidthPx, stickyOffsetPx]);
 
   const stepIndices = Array.from({ length: totalSteps }, (_, idx) => idx);
   const rowIndices = Array.from({ length: rowCount }, (_, idx) => idx);
@@ -87,73 +106,49 @@ export function SequencerGrid({
 
   const canShrinkSteps = totalSteps > MIN_STEPPER_STEPS;
   const canGrowSteps = totalSteps < MAX_STEPPER_STEPS;
+  const showPlayhead = isPlaying && countInBeat === null;
 
   return (
     <div className="rounded-3xl border border-slate-200/70 bg-white px-3 py-3 shadow-xs sm:px-5 sm:py-4">
-      {/* Top Toolbar: Active Instrument Info + 8..32 Stepper Controls */}
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            className="h-2.5 w-2.5 shrink-0 rounded-full"
-            style={{ backgroundColor: instrument.color }}
-          />
-          <span className="truncate text-xs font-extrabold text-slate-800 sm:text-sm">
-            {locale === 'zh' ? instrument.nameZh : instrument.nameEn}
-          </span>
-          <span className="hidden text-xs font-semibold text-slate-400 sm:inline">
-            · {locale === 'zh' ? instrument.characterZh : instrument.characterEn}
-          </span>
-        </div>
-
-        <div className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 p-0.5">
+      <div className="flex items-center gap-3 sm:gap-4">
+        {/* Left Transport Cluster: Play/Stop + 1-Tap Woodblock Count-In Pill */}
+        <div className="flex shrink-0 flex-col items-center gap-2 sm:flex-row">
           <button
             type="button"
-            onClick={() => onChangeTotalSteps(-4)}
-            disabled={!canShrinkSteps}
-            aria-label={copy.removeSteps}
-            title={copy.removeSteps}
-            className="inline-flex items-center gap-0.5 rounded-full px-2.5 py-1 text-xs font-extrabold text-slate-600 transition-colors hover:bg-white hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+            onClick={onTogglePlay}
+            aria-label={isPlaying ? copy.stop : copy.play}
+            className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-white shadow-md transition-all hover:scale-105 active:scale-95 sm:h-16 sm:w-16 cursor-pointer ${
+              isPlaying
+                ? 'bg-slate-800 hover:bg-slate-900'
+                : 'bg-sky-500 hover:bg-sky-600'
+            }`}
           >
-            <Minus className="h-3 w-3" />
-            <span>4</span>
+            {isPlaying ? (
+              <Square className="h-5 w-5 fill-current sm:h-6 sm:w-6" />
+            ) : (
+              <Play className="ml-0.5 h-6 w-6 fill-current sm:h-7 sm:w-7" />
+            )}
           </button>
-          <span className="min-w-[66px] text-center text-xs font-extrabold text-slate-700">
-            {totalSteps} {copy.stepsUnit}
-          </span>
+
           <button
             type="button"
-            onClick={() => onChangeTotalSteps(4)}
-            disabled={!canGrowSteps}
-            aria-label={copy.addSteps}
-            title={copy.addSteps}
-            className="inline-flex items-center gap-0.5 rounded-full px-2.5 py-1 text-xs font-extrabold text-slate-600 transition-colors hover:bg-white hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+            onClick={onToggleCountIn}
+            aria-pressed={countInEnabled}
+            title={countInEnabled ? copy.countInOn : copy.countInOff}
+            className={`inline-flex flex-col items-center justify-center rounded-2xl px-2.5 py-1.5 text-[11px] font-extrabold leading-tight transition-all cursor-pointer active:scale-95 ${
+              countInEnabled
+                ? 'bg-amber-400 text-slate-900 shadow-xs ring-2 ring-amber-200'
+                : 'border border-slate-200 bg-slate-50 text-slate-400 hover:bg-slate-100 hover:text-slate-600'
+            }`}
           >
-            <Plus className="h-3 w-3" />
-            <span>4</span>
+            <span className="tracking-wider">1·2·3</span>
+            <span className="text-[10px] font-bold opacity-85">
+              {copy.countIn}
+            </span>
           </button>
         </div>
-      </div>
 
-      <div className="flex items-center gap-3 sm:gap-5">
-        {/* Iconic Rhythm-Style Circular Play / Stop Button */}
-        <button
-          type="button"
-          onClick={onTogglePlay}
-          aria-label={isPlaying ? copy.stop : copy.play}
-          className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-white shadow-md transition-all hover:scale-105 active:scale-95 sm:h-16 sm:w-16 cursor-pointer ${
-            isPlaying
-              ? 'bg-slate-800 hover:bg-slate-900'
-              : 'bg-sky-500 hover:bg-sky-600'
-          }`}
-        >
-          {isPlaying ? (
-            <Square className="h-5 w-5 fill-current sm:h-6 sm:w-6" />
-          ) : (
-            <Play className="ml-0.5 h-6 w-6 fill-current sm:h-7 sm:w-7" />
-          )}
-        </button>
-
-        {/* Scrollable Flat Circular-Dot Sheet */}
+        {/* Scrollable Flat Circular-Dot Sheet + Right-Edge Docked Step Expander */}
         <div
           ref={scrollContainerRef}
           className="sheet-scrollbar flex-1 overflow-x-auto pb-1"
@@ -230,12 +225,17 @@ export function SequencerGrid({
                             track.pattern[stepIdx]?.includes(rowIdx)
                           );
                           const isPlayhead =
-                            isPlaying && currentStep === stepIdx;
+                            showPlayhead && currentStep === stepIdx;
 
                           return (
                             <div
                               key={stepIdx}
-                              style={{ width: `${colWidthPx}px` }}
+                              style={{
+                                width: `${colWidthPx}px`,
+                                backgroundColor: isPlayhead
+                                  ? `${instrument.color}14`
+                                  : undefined,
+                              }}
                               className={`flex shrink-0 items-center justify-center transition-colors ${
                                 instrument.isPercussion
                                   ? 'h-11 sm:h-12'
@@ -248,7 +248,7 @@ export function SequencerGrid({
                                     : ''
                               } ${
                                 isPlayhead
-                                  ? 'bg-sky-50/90'
+                                  ? ''
                                   : isEvenBeatGroup
                                     ? 'bg-transparent'
                                     : 'bg-slate-50/80'
@@ -288,12 +288,12 @@ export function SequencerGrid({
                                       : instrument.isPercussion
                                         ? `h-4 w-4 ${
                                             isPlayhead
-                                              ? 'bg-sky-200 scale-110'
+                                              ? 'scale-110'
                                               : 'bg-slate-200/85 group-hover:bg-slate-300 group-hover:scale-110'
                                           }`
                                         : `h-3.5 w-3.5 ${
                                             isPlayhead
-                                              ? 'bg-sky-200 scale-110'
+                                              ? 'scale-110'
                                               : 'bg-slate-200/85 group-hover:bg-slate-300 group-hover:scale-110'
                                           }`
                                   }`}
@@ -302,10 +302,14 @@ export function SequencerGrid({
                                       ? {
                                           backgroundColor: instrument.color,
                                           boxShadow: isPlayhead
-                                            ? `0 0 0 4px ${instrument.color}33`
-                                            : undefined,
+                                            ? `0 0 0 4px ${instrument.color}38, 0 2px 8px ${instrument.color}55`
+                                            : `0 2px 6px ${instrument.color}44`,
                                         }
-                                      : undefined
+                                      : isPlayhead
+                                        ? {
+                                            backgroundColor: `${instrument.color}45`,
+                                          }
+                                        : undefined
                                   }
                                 />
                               </button>
@@ -317,6 +321,50 @@ export function SequencerGrid({
                   );
                 })}
               </div>
+            </div>
+
+            {/* Docked Right-Edge +4 / -4 Step Expander */}
+            <div className="ml-2.5 flex shrink-0 flex-col items-center">
+              <div className="pb-1 text-[11px] font-extrabold text-slate-500 whitespace-nowrap">
+                {totalSteps} {copy.stepsUnit}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onChangeTotalSteps(4)}
+                disabled={!canGrowSteps}
+                aria-label={copy.addSteps}
+                title={copy.addSteps}
+                className="flex w-14 sm:w-16 min-h-[84px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-dashed transition-all hover:scale-[1.02] active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+                style={
+                  canGrowSteps
+                    ? {
+                        borderColor: `${instrument.color}66`,
+                        backgroundColor: `${instrument.color}12`,
+                        color: instrument.color,
+                      }
+                    : {
+                        borderColor: '#cbd5e1',
+                        backgroundColor: '#f8fafc',
+                        color: '#94a3b8',
+                      }
+                }
+              >
+                <Plus className="h-5 w-5 stroke-[2.75]" />
+                <span className="text-xs font-extrabold">+4</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onChangeTotalSteps(-4)}
+                disabled={!canShrinkSteps}
+                aria-label={copy.removeSteps}
+                title={copy.removeSteps}
+                className="mt-1.5 inline-flex items-center gap-0.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-slate-600 shadow-2xs transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+              >
+                <Minus className="h-3 w-3" />
+                <span>4</span>
+              </button>
             </div>
           </div>
         </div>

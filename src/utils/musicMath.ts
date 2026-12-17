@@ -181,6 +181,22 @@ export function formatDurationForSteps(
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
+export function getCountInConfig(timeSignature: TimeSignatureId): {
+  beats: number;
+  stepsPerBeat: number;
+} {
+  if (timeSignature === '6/8') {
+    return { beats: 2, stepsPerBeat: 3 };
+  }
+  if (timeSignature === '3/4') {
+    return { beats: 3, stepsPerBeat: 2 };
+  }
+  if (timeSignature === '5/4') {
+    return { beats: 5, stepsPerBeat: 2 };
+  }
+  return { beats: 4, stepsPerBeat: 2 };
+}
+
 export function formatSongDuration(
   bars: number,
   bpm: number,

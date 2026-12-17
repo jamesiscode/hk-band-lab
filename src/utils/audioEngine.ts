@@ -1,6 +1,7 @@
 import * as Tone from 'tone';
 import type { BandSong, InstrumentId, ScaleId } from '../types/band';
 import {
+  getCountInConfig,
   getEffectiveTotalSteps,
   getScaleNotes,
   transposeNoteOctave,
@@ -68,6 +69,7 @@ export class BandAudioEngine {
   private melodicSynths: Partial<Record<MelodicInstrumentId, Tone.PolySynth>> =
     {};
   private percussion: PercussionVoices | null = null;
+  private countInWoodblock: Tone.MembraneSynth | null = null;
   private disposables: Array<{ dispose: () => void }> = [];
   private lastVoiceTime: Record<string, number> = {};
   private lastSong: BandSong | null = null;
@@ -79,6 +81,18 @@ export class BandAudioEngine {
     const master = new Tone.Volume(volumePercentToDb(85)).connect(limiter);
     this.masterVolume = master;
     this.disposables.push(limiter, master);
+
+    const countInFilter = new Tone.Filter(1850, 'bandpass', -12);
+    countInFilter.Q.value = 3.2;
+    countInFilter.connect(master);
+    const countInWoodblock = new Tone.MembraneSynth({
+      pitchDecay: 0.012,
+      octaves: 2.0,
+      oscillator: { type: 'sine' },
+      envelope: { attack: 0.001, decay: 0.06, sustain: 0, release: 0.025 },
+    }).connect(countInFilter);
+    this.countInWoodblock = countInWoodblock;
+    this.disposables.push(countInFilter, countInWoodblock);
 
     for (const id of ALL_INSTRUMENT_IDS) {
       const channel = new Tone.Volume(0).connect(master);
@@ -493,6 +507,17 @@ export class BandAudioEngine {
     synth.triggerAttackRelease(notes, this.getNoteDuration(instrumentId), t, 0.85);
   }
 
+  private triggerCountInClick(time: number, isAccent: boolean): void {
+    if (!this.countInWoodblock) return;
+    const t = this.safeVoiceTime('count_in', time);
+    this.countInWoodblock.triggerAttackRelease(
+      isAccent ? 'C6' : 'G5',
+      '32n',
+      t,
+      isAccent ? 0.95 : 0.8
+    );
+  }
+
   public async previewNote(
     instrumentId: InstrumentId,
     rowIndex: number,
@@ -511,7 +536,7 @@ export class BandAudioEngine {
     }
 
     const channel = this.channels[instrumentId];
-    if (channel && !this.isPlaying) {
+    if (channel) {
       const trackVol = this.lastSong?.tracks[instrumentId]?.volume ?? 80;
       channel.mute = false;
       channel.volume.value = volumePercentToDb(Math.max(trackVol, 60));
@@ -522,7 +547,11 @@ export class BandAudioEngine {
 
   public async start(
     songRef: SongRef,
-    onStep: (stepIndex: number, activeInstruments: InstrumentId[]) => void
+    onStep: (stepIndex: number, activeInstruments: InstrumentId[]) => void,
+    options?: {
+      countIn?: boolean;
+      onCountIn?: (beat: number | null, totalBeats: number) => void;
+    }
   ): Promise<void> {
     await this.unlockAudio();
     this.stop();
@@ -535,6 +564,15 @@ export class BandAudioEngine {
     transport.bpm.value = initialSong.bpm;
     this.applyMixer(initialSong);
 
+    const countInCfg = options?.countIn
+      ? getCountInConfig(initialSong.timeSignature)
+      : null;
+    const countInTotalTicks = countInCfg
+      ? countInCfg.beats * countInCfg.stepsPerBeat
+      : 0;
+    let countInTick = 0;
+    let countInCleared = !countInCfg;
+
     this.repeatEventId = transport.scheduleRepeat((time) => {
       if (!this.isPlaying) return;
 
@@ -542,6 +580,21 @@ export class BandAudioEngine {
       if (Math.abs(transport.bpm.value - song.bpm) > 0.01) {
         transport.bpm.value = song.bpm;
       }
+
+      if (countInCfg && countInTick < countInTotalTicks) {
+        if (countInTick % countInCfg.stepsPerBeat === 0) {
+          const beatNum = Math.floor(countInTick / countInCfg.stepsPerBeat) + 1;
+          this.triggerCountInClick(time, beatNum === 1);
+          Tone.getDraw().schedule(() => {
+            if (this.isPlaying) {
+              options?.onCountIn?.(beatNum, countInCfg.beats);
+            }
+          }, time);
+        }
+        countInTick += 1;
+        return;
+      }
+
       this.applyMixer(song);
 
       const totalSteps = getEffectiveTotalSteps(song);
@@ -567,9 +620,12 @@ export class BandAudioEngine {
       }
 
       Tone.getDraw().schedule(() => {
-        if (this.isPlaying) {
-          onStep(step, activeInstruments);
+        if (!this.isPlaying) return;
+        if (!countInCleared && countInCfg) {
+          countInCleared = true;
+          options?.onCountIn?.(null, countInCfg.beats);
         }
+        onStep(step, activeInstruments);
       }, time);
     }, '8n');
 
@@ -613,6 +669,7 @@ export class BandAudioEngine {
     this.channels = {};
     this.melodicSynths = {};
     this.percussion = null;
+    this.countInWoodblock = null;
     this.masterVolume = null;
     this.initialized = false;
   }

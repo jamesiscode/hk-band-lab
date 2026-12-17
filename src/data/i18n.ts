@@ -31,6 +31,13 @@ export interface StudioCopy {
   addSteps: string;
   removeSteps: string;
   stageBackdrop: string;
+  jukebox: string;
+  badges: string;
+  inviteToStage: string;
+  removeFromStage: string;
+  countIn: string;
+  countInOn: string;
+  countInOff: string;
   addBar: string;
   removeBar: string;
   duplicateBar: string;
@@ -82,6 +89,13 @@ export const I18N: Record<Locale, StudioCopy> = {
     addSteps: '增加 4 步',
     removeSteps: '減少 4 步',
     stageBackdrop: '舞台背景',
+    jukebox: '音樂庫',
+    badges: '徽章',
+    inviteToStage: '邀請上台',
+    removeFromStage: '暫離舞台',
+    countIn: '預備拍',
+    countInOn: '預備拍：開（播放前數拍）',
+    countInOff: '預備拍：關',
     addBar: '+ 加小節',
     removeBar: '- 減小節',
     duplicateBar: '複製小節',
@@ -97,7 +111,7 @@ export const I18N: Record<Locale, StudioCopy> = {
     upToOneMin: '最長 1:00',
     maxReached: '已達 1:00 上限',
     stageSubtitle: '維多利亞港校園舞台',
-    emptyStageHint: '舞台暫時沒有樂手，點擊「樂隊」邀請小樂手上台吧！',
+    emptyStageHint: '舞台暫時沒有樂手，點擊下方小樂手邀請他們上台吧！',
     notesCount: '音符',
     categories: {
       percussion: '敲擊樂器',
@@ -146,6 +160,13 @@ export const I18N: Record<Locale, StudioCopy> = {
     addSteps: 'Add 4 steps',
     removeSteps: 'Remove 4 steps',
     stageBackdrop: 'Stage Backdrop',
+    jukebox: 'Jukebox',
+    badges: 'Badges',
+    inviteToStage: 'Invite to stage',
+    removeFromStage: 'Send off stage',
+    countIn: 'Count',
+    countInOn: 'Count-In: ON',
+    countInOff: 'Count-In: OFF',
     addBar: '+ Add Bar',
     removeBar: '- Remove Bar',
     duplicateBar: 'Duplicate Bar',
@@ -161,7 +182,7 @@ export const I18N: Record<Locale, StudioCopy> = {
     upToOneMin: 'Up to 1:00',
     maxReached: '1:00 Cap Reached',
     stageSubtitle: 'Victoria Harbour School Stage',
-    emptyStageHint: 'Stage is quiet — tap Band to invite musicians on stage!',
+    emptyStageHint: 'Stage is quiet — tap any bandmate below to invite them on stage!',
     notesCount: 'notes',
     categories: {
       percussion: 'Percussion',

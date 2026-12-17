@@ -157,7 +157,7 @@ function createEmptyTrack(volume = 78): TrackState {
   };
 }
 
-export function createStarterSong(mode: 'duo' | 'full' = 'duo'): BandSong {
+export function createStarterSong(): BandSong {
   return {
     id: 'hk-starter-groove',
     titleEn: 'Victoria Harbour Fiesta',
@@ -184,22 +184,7 @@ export function createStarterSong(mode: 'duo' | 'full' = 'duo'): BandSong {
           6: [1],
         },
       },
-      xylophone: {
-        enabled: mode === 'full',
-        muted: false,
-        solo: false,
-        volume: 86,
-        pattern:
-          mode === 'full'
-            ? {
-                0: [2],
-                2: [1],
-                3: [0],
-                4: [2],
-                6: [4],
-              }
-            : {},
-      },
+      xylophone: createEmptyTrack(86),
       recorder: createEmptyTrack(78),
       piano_melodica: createEmptyTrack(78),
       guitar_bass: createEmptyTrack(82),

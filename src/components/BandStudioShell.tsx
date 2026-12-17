@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Check,
   Clock,
   CopyPlus,
-  Drum,
   Minus,
   Music2,
   Plus,
@@ -46,8 +44,6 @@ import { BandCharacterSvg } from './BandCharacterSvg';
 import { BandStage, STAGE_THEMES, type StageThemeId } from './BandStage';
 import { SequencerGrid } from './SequencerGrid';
 
-type ActiveDrawer = 'band' | 'settings' | null;
-
 function createInitialHitCounts(): Record<InstrumentId, number> {
   return {
     woodblock: 0,
@@ -65,13 +61,14 @@ function createInitialHitCounts(): Record<InstrumentId, number> {
 
 export function BandStudioShell() {
   const [locale, setLocale] = useState<Locale>('zh');
-  const [mode, setMode] = useState<'duo' | 'full'>('duo');
   const [stageTheme, setStageTheme] = useState<StageThemeId>('harbour');
-  const [song, setSong] = useState<BandSong>(() => createStarterSong('duo'));
+  const [song, setSong] = useState<BandSong>(() => createStarterSong());
   const [selectedInstrument, setSelectedInstrument] =
     useState<InstrumentId>('chinese_drum');
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
+  const [countInEnabled, setCountInEnabled] = useState(true);
+  const [countInBeat, setCountInBeat] = useState<number | null>(null);
   const [activeInstruments, setActiveInstruments] = useState<InstrumentId[]>(
     []
   );
@@ -81,7 +78,7 @@ export function BandStudioShell() {
   const [hitCounts, setHitCounts] = useState<Record<InstrumentId, number>>(
     createInitialHitCounts
   );
-  const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const songRef = useRef<BandSong>(song);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
@@ -101,7 +98,9 @@ export function BandStudioShell() {
     (fresh: BadgeDef[]) => {
       if (fresh.length === 0) return;
       const b = fresh[0];
-      showToast(`🏆 ${locale === 'zh' ? '解鎖徽章' : 'Badge unlocked'}: ${b.emoji} ${locale === 'zh' ? b.title.zh : b.title.en}`);
+      showToast(
+        `🏆 ${locale === 'zh' ? '解鎖徽章' : 'Badge unlocked'}: ${b.emoji} ${locale === 'zh' ? b.title.zh : b.title.en}`
+      );
     },
     [locale, showToast]
   );
@@ -115,29 +114,40 @@ export function BandStudioShell() {
   }, [song.bpm, announceBadges]);
 
   useEffect(() => {
-    if (isPlaying) announceBadges(recordBadgeEvent({ type: 'play' }));
-  }, [isPlaying, announceBadges]);
+    if (isPlaying && countInBeat === null) {
+      announceBadges(recordBadgeEvent({ type: 'play' }));
+    }
+  }, [isPlaying, countInBeat, announceBadges]);
 
-  const startBandPlayback = useCallback(async () => {
+  const startBandPlayback = useCallback(async (withCountIn: boolean) => {
     setIsPlaying(true);
-    await bandAudio.start(songRef, (step, firingIds) => {
-      setCurrentStep(step);
-      setActiveInstruments(firingIds);
-      if (firingIds.length > 0) {
-        setHitCounts((prev) => {
-          const next = { ...prev };
-          for (const id of firingIds) {
-            next[id] = next[id] + 1;
-          }
-          return next;
-        });
+    setCountInBeat(null);
+    await bandAudio.start(
+      songRef,
+      (step, firingIds) => {
+        setCurrentStep(step);
+        setActiveInstruments(firingIds);
+        if (firingIds.length > 0) {
+          setHitCounts((prev) => {
+            const next = { ...prev };
+            for (const id of firingIds) {
+              next[id] = next[id] + 1;
+            }
+            return next;
+          });
+        }
+      },
+      {
+        countIn: withCountIn,
+        onCountIn: (beat) => setCountInBeat(beat),
       }
-    });
+    );
   }, []);
 
   const handleSelectPreset = async (p: MusicPreset) => {
     bandAudio.stop();
     setIsPlaying(false);
+    setCountInBeat(null);
     setCurrentStep(0);
     setActiveInstruments([]);
     setHitCounts(createInitialHitCounts());
@@ -150,7 +160,7 @@ export function BandStudioShell() {
     const bars = Math.max(1, Math.ceil(presetTotalSteps / stepsPerBar));
     const patterns = buildTrackPatterns(p, presetTotalSteps);
 
-    const base = createStarterSong('full');
+    const base = createStarterSong();
     const tracks = { ...base.tracks };
     for (const id of Object.keys(tracks) as InstrumentId[]) {
       const pat = patterns[id];
@@ -166,9 +176,6 @@ export function BandStudioShell() {
     const enabledIds = HK_INSTRUMENTS.map((inst) => inst.id).filter(
       (id) => tracks[id].enabled
     );
-    if (enabledIds.length > 2) {
-      setMode('full');
-    }
 
     const featuredValid = (p.featuredInstruments ?? []).find(
       (tag): tag is InstrumentId =>
@@ -197,10 +204,18 @@ export function BandStudioShell() {
     songRef.current = nextSong;
     setSong(nextSong);
 
-    announceBadges(recordBadgeEvent({ type: 'preset', presetType: p.type, category: p.category }));
-    showToast(`🎶 ${locale === 'zh' ? '正在播放' : 'Now Playing'}: 《${locale === 'zh' ? p.title.zh : p.title.en}》`);
+    announceBadges(
+      recordBadgeEvent({
+        type: 'preset',
+        presetType: p.type,
+        category: p.category,
+      })
+    );
+    showToast(
+      `🎶 ${locale === 'zh' ? '正在播放' : 'Now Playing'}: 《${locale === 'zh' ? p.title.zh : p.title.en}》`
+    );
 
-    await startBandPlayback();
+    await startBandPlayback(false);
   };
 
   useEffect(() => {
@@ -221,15 +236,15 @@ export function BandStudioShell() {
   }, []);
 
   useEffect(() => {
-    if (!activeDrawer) return;
+    if (!settingsOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setActiveDrawer(null);
+        setSettingsOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeDrawer]);
+  }, [settingsOpen]);
 
   const copy = I18N[locale];
   const activeDef = INSTRUMENT_BY_ID[selectedInstrument];
@@ -268,36 +283,17 @@ export function BandStudioShell() {
     }, 320);
   }, []);
 
-  const handleModeChange = (next: 'duo' | 'full') => {
-    if (next === mode) return;
-    bandAudio.stop();
-    setIsPlaying(false);
-    setCurrentStep(0);
-    setActiveInstruments([]);
-    setMode(next);
-
-    if (next === 'duo') {
-      setCurrentPresetId(null);
-      const starter: BandSong = {
-        ...createStarterSong('duo'),
-        masterVolume: song.masterVolume,
-      };
-      songRef.current = starter;
-      setSong(starter);
-      setSelectedInstrument('chinese_drum');
-    }
-  };
-
   const handleTogglePlay = async () => {
     if (isPlaying) {
       bandAudio.stop();
       setIsPlaying(false);
+      setCountInBeat(null);
       setCurrentStep(0);
       setActiveInstruments([]);
       return;
     }
 
-    await startBandPlayback();
+    await startBandPlayback(countInEnabled);
   };
 
   const handleSelectCharacter = (id: InstrumentId) => {
@@ -306,6 +302,49 @@ export function BandStudioShell() {
     const def = INSTRUMENT_BY_ID[id];
     const previewRow = def.isPercussion ? 0 : 2;
     void bandAudio.previewNote(id, previewRow, song.scale);
+  };
+
+  const handleInviteToStage = (id: InstrumentId) => {
+    setSong((prev) => ({
+      ...prev,
+      tracks: {
+        ...prev.tracks,
+        [id]: {
+          ...prev.tracks[id],
+          enabled: true,
+          muted: false,
+        },
+      },
+    }));
+    setSelectedInstrument(id);
+    triggerStageTapAnimation(id);
+    const def = INSTRUMENT_BY_ID[id];
+    void bandAudio.previewNote(id, def.isPercussion ? 0 : 2, song.scale);
+  };
+
+  const handleRemoveFromStage = (id: InstrumentId) => {
+    const currentlyEnabled = HK_INSTRUMENTS.filter(
+      (inst) => song.tracks[inst.id].enabled
+    );
+    if (currentlyEnabled.length <= 1) return;
+
+    setSong((prev) => ({
+      ...prev,
+      tracks: {
+        ...prev.tracks,
+        [id]: {
+          ...prev.tracks[id],
+          enabled: false,
+        },
+      },
+    }));
+
+    if (id === selectedInstrument) {
+      const fallback = currentlyEnabled.find((inst) => inst.id !== id);
+      if (fallback) {
+        setSelectedInstrument(fallback.id);
+      }
+    }
   };
 
   const handleBpmChange = (nextBpm: number) => {
@@ -459,36 +498,6 @@ export function BandStudioShell() {
     });
   };
 
-  const handleToggleEnabled = (id: InstrumentId) => {
-    const currentlyEnabled = song.tracks[id].enabled;
-    const nextEnabled = !currentlyEnabled;
-
-    setSong((prev) => ({
-      ...prev,
-      tracks: {
-        ...prev.tracks,
-        [id]: {
-          ...prev.tracks[id],
-          enabled: nextEnabled,
-        },
-      },
-    }));
-
-    if (nextEnabled) {
-      setSelectedInstrument(id);
-      triggerStageTapAnimation(id);
-      const def = INSTRUMENT_BY_ID[id];
-      void bandAudio.previewNote(id, def.isPercussion ? 0 : 2, song.scale);
-    } else if (id === selectedInstrument) {
-      const fallback = HK_INSTRUMENTS.find(
-        (inst) => inst.id !== id && song.tracks[inst.id].enabled
-      );
-      if (fallback) {
-        setSelectedInstrument(fallback.id);
-      }
-    }
-  };
-
   const handleTrackVolumeChange = (id: InstrumentId, nextVol: number) => {
     const clamped = Math.max(0, Math.min(100, nextVol));
     setSong((prev) => ({
@@ -545,11 +554,12 @@ export function BandStudioShell() {
   const handleResetSong = () => {
     bandAudio.stop();
     setIsPlaying(false);
+    setCountInBeat(null);
     setCurrentStep(0);
     setActiveInstruments([]);
     setHitCounts(createInitialHitCounts());
     setCurrentPresetId(null);
-    const starter = createStarterSong(mode);
+    const starter = createStarterSong();
     songRef.current = starter;
     setSong(starter);
     setSelectedInstrument('chinese_drum');
@@ -597,9 +607,9 @@ export function BandStudioShell() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#fdfcf8] text-slate-800">
-      {/* Minimal Slim Header (1 Row, 3 Right Pills) */}
-      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-slate-100 bg-white/90 px-3 backdrop-blur-xs sm:px-6">
-        <div className="flex items-center gap-2.5">
+      {/* Kid-First Slim Header: Title + Jukebox + Stage Switcher + Badges + Settings + Locale */}
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-100 bg-white/95 px-3 backdrop-blur-xs sm:px-5">
+        <div className="flex items-center gap-2.5 shrink-0">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-amber-400 text-white shadow-xs">
             <Music2 className="h-4 w-4" />
           </div>
@@ -608,65 +618,78 @@ export function BandStudioShell() {
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* 1. Band Drawer Trigger */}
-          {mode === 'full' && (
-          <button
-            type="button"
-            onClick={() =>
-              setActiveDrawer((prev) => (prev === 'band' ? null : 'band'))
-            }
-            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-extrabold text-slate-700 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 cursor-pointer"
-          >
-            <Drum className="h-3.5 w-3.5 text-rose-500" />
-            <span>
-              {copy.band} ({enabledCount})
-            </span>
-          </button>
-          )}
-
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => setJukeboxOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 to-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-xs hover:opacity-90 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 to-amber-400 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:opacity-90 cursor-pointer"
           >
-            🎵 <span>Jukebox / 音樂庫</span>
+            <span aria-hidden="true">🎵</span>
+            <span>{copy.jukebox}</span>
           </button>
+
+          {/* Compact Stage Switcher */}
+          <div
+            role="group"
+            aria-label={copy.stageBackdrop}
+            className="hidden sm:inline-flex items-center gap-0.5 rounded-full border border-slate-200 bg-slate-50/90 p-0.5"
+          >
+            {STAGE_THEMES.map((t) => {
+              const active = t.id === stageTheme;
+              const label = locale === 'zh' ? t.zh : t.en;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setStageTheme(t.id)}
+                  aria-pressed={active}
+                  title={label}
+                  aria-label={label}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold transition-all cursor-pointer ${
+                    active
+                      ? 'bg-amber-400 text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                  }`}
+                >
+                  <span aria-hidden="true">{t.emoji}</span>
+                  <span className={active ? 'inline' : 'hidden lg:inline'}>
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
             onClick={() => setBadgesOpen(true)}
-            aria-label="Badges"
-            className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-800 hover:bg-amber-100 cursor-pointer"
+            aria-label={copy.badges}
+            className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-amber-800 hover:bg-amber-100 cursor-pointer"
           >
-            🏆 <span className="hidden sm:inline">Badges</span>
+            <span aria-hidden="true">🏆</span>
+            <span className="hidden md:inline">{copy.badges}</span>
           </button>
 
-          {/* 2. Settings Drawer Trigger */}
           <button
             type="button"
-            onClick={() =>
-              setActiveDrawer((prev) =>
-                prev === 'settings' ? null : 'settings'
-              )
-            }
-            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-extrabold text-slate-700 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 cursor-pointer"
+            onClick={() => setSettingsOpen((prev) => !prev)}
+            aria-label={copy.settings}
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-slate-700 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 cursor-pointer"
           >
             <Settings className="h-3.5 w-3.5 text-slate-500" />
-            <span>{copy.settings}</span>
-            <span className="hidden text-[11px] font-semibold text-slate-400 sm:inline">
-              · {song.bpm} {copy.bpmUnit} · {song.timeSignature} ·{' '}
-              {formattedDuration}
+            <span className="hidden sm:inline">{copy.settings}</span>
+            <span className="hidden text-[11px] font-semibold text-slate-400 xl:inline">
+              · {song.bpm} {copy.bpmUnit}
             </span>
           </button>
 
-          {/* 3. Bilingual Language Toggle Pill */}
           <button
             type="button"
             onClick={() =>
               setLocale((prev) => (prev === 'zh' ? 'en' : 'zh'))
             }
             aria-label="Toggle language"
-            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-extrabold transition-colors hover:bg-slate-100 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold transition-colors hover:bg-slate-100 cursor-pointer"
           >
             <span
               className={locale === 'zh' ? 'text-slate-900' : 'text-slate-400'}
@@ -690,81 +713,117 @@ export function BandStudioShell() {
         onClose={() => setJukeboxOpen(false)}
         onSelect={(p) => void handleSelectPreset(p)}
       />
-      <BadgesModal open={badgesOpen} locale={locale} onClose={() => setBadgesOpen(false)} />
+      <BadgesModal
+        open={badgesOpen}
+        locale={locale}
+        onClose={() => setBadgesOpen(false)}
+      />
       {toast && (
-        <div className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-full bg-slate-900 px-5 py-2.5 text-sm font-extrabold text-white shadow-lg" role="status">
+        <div
+          className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-full bg-slate-900 px-5 py-2.5 text-sm font-extrabold text-white shadow-lg"
+          role="status"
+        >
           {toast}
         </div>
       )}
 
-      {/* Top ~55%: Airy Pastel Rhythm Stage */}
+      {/* Stage with 1.5x Dancing Puppets, Spotlights & Crisp Local .webp Backdrops */}
       <BandStage
         locale={locale}
         song={song}
         stageTheme={stageTheme}
-        onStageThemeChange={setStageTheme}
         selectedInstrument={selectedInstrument}
         activeInstruments={activeInstruments}
         tappedInstrument={tappedInstrument}
         hitCounts={hitCounts}
+        isPlaying={isPlaying}
+        currentStep={currentStep}
+        countInBeat={countInBeat}
         onSelectCharacter={handleSelectCharacter}
-        onOpenBandDrawer={() => {
-          if (mode === 'duo') setMode('full');
-          setActiveDrawer('band');
-        }}
       />
 
-      {/* Bottom ~45%: Instrument Pills + Clean Circular-Dot Sequencer */}
-      <section className="shrink-0 border-t border-slate-100 bg-[#fafaf8] px-3 pb-4 pt-3 sm:px-6 sm:pb-5">
+      {/* Unified Tap-to-Invite Band Dock + Circular-Dot Music Sheet */}
+      <section className="shrink-0 border-t border-slate-100 bg-[#fafaf8] px-3 pb-4 pt-2.5 sm:px-6 sm:pb-5">
         <div className="mx-auto max-w-6xl space-y-2.5">
-          {/* Active Instrument Pill Selector */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              {enabledInstruments.map((inst) => {
-                const isSelected = selectedInstrument === inst.id;
-                return (
+          {/* 10-Character Horizontal Tap-to-Invite Dock */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1.5 pt-0.5 sheet-scrollbar lg:justify-center">
+            {HK_INSTRUMENTS.map((inst) => {
+              const isEnabled = song.tracks[inst.id].enabled;
+              const isSelected = isEnabled && selectedInstrument === inst.id;
+
+              return (
+                <div key={inst.id} className="relative shrink-0 pt-1.5 pr-1.5">
                   <button
-                    key={inst.id}
                     type="button"
-                    onClick={() => handleSelectCharacter(inst.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold transition-all cursor-pointer active:scale-95 ${
-                      isSelected
-                        ? 'text-white shadow-sm'
-                        : 'border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                    onClick={() =>
+                      isEnabled
+                        ? handleSelectCharacter(inst.id)
+                        : handleInviteToStage(inst.id)
+                    }
+                    aria-pressed={isSelected}
+                    title={
+                      isEnabled
+                        ? copy.shortNames[inst.id]
+                        : `${copy.inviteToStage}: ${copy.shortNames[inst.id]}`
+                    }
+                    className={`peer flex w-[72px] sm:w-20 flex-col items-center gap-1 rounded-2xl border-2 px-1.5 py-2 transition-all cursor-pointer active:scale-95 ${
+                      isEnabled
+                        ? isSelected
+                          ? 'bg-white shadow-md'
+                          : 'bg-white/95 shadow-xs hover:shadow-sm'
+                        : 'border-dashed border-slate-200 bg-slate-50/80 opacity-60 hover:opacity-100 hover:border-slate-300 hover:bg-white'
                     }`}
                     style={
-                      isSelected
-                        ? { backgroundColor: inst.color }
+                      isEnabled
+                        ? {
+                            borderColor: inst.color,
+                            backgroundColor: isSelected
+                              ? `${inst.color}18`
+                              : '#ffffff',
+                            boxShadow: isSelected
+                              ? `0 0 0 2px ${inst.color}33, 0 6px 14px ${inst.color}2e`
+                              : `0 2px 8px ${inst.color}1a`,
+                          }
                         : undefined
                     }
                   >
                     <BandCharacterSvg
                       instrumentId={inst.id}
-                      size={22}
-                      className="shrink-0"
+                      size={46}
+                      className="h-11 w-11 sm:h-12 sm:w-12 shrink-0"
                     />
-                    <span>{copy.shortNames[inst.id]}</span>
+                    <span
+                      className={`w-full truncate text-center text-[11px] font-extrabold leading-tight ${
+                        isEnabled ? 'text-slate-800' : 'text-slate-500'
+                      }`}
+                    >
+                      {copy.shortNames[inst.id]}
+                    </span>
                   </button>
-                );
-              })}
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (mode === 'duo') setMode('full');
-                  setActiveDrawer('band');
-                }}
-                title={copy.bandMembers}
-                aria-label={copy.bandMembers}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-slate-300 bg-white text-slate-500 transition-colors hover:border-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
-            </div>
-
-            <span className="hidden text-xs font-semibold text-slate-400 md:inline">
-              {copy.tapToPlay}
-            </span>
+                  {isEnabled ? (
+                    enabledCount > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveFromStage(inst.id)}
+                        aria-label={`${copy.removeFromStage} ${copy.shortNames[inst.id]}`}
+                        title={copy.removeFromStage}
+                        className="absolute right-0 top-0 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 shadow-xs transition-colors hover:border-rose-500 hover:bg-rose-500 hover:text-white cursor-pointer"
+                      >
+                        <X className="h-3 w-3 stroke-[2.75]" />
+                      </button>
+                    )
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-0 top-0 flex h-5 w-5 items-center justify-center rounded-full bg-slate-200 text-slate-600 shadow-2xs transition-colors peer-hover:bg-sky-500 peer-hover:text-white"
+                    >
+                      <Plus className="h-3 w-3 stroke-[2.75]" />
+                    </span>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
           {/* Flat Circular-Dot Rhythm Grid */}
@@ -774,118 +833,21 @@ export function BandStudioShell() {
             instrument={activeDef}
             isPlaying={isPlaying}
             currentStep={currentStep}
+            countInEnabled={countInEnabled}
+            countInBeat={countInBeat}
             onTogglePlay={() => void handleTogglePlay()}
+            onToggleCountIn={() => setCountInEnabled((prev) => !prev)}
             onToggleCell={handleToggleCell}
             onChangeTotalSteps={handleChangeTotalSteps}
           />
         </div>
       </section>
 
-      {/* Band Drawer (10 HK Instrument Roster Toggle) */}
-      {activeDrawer === 'band' && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end bg-slate-900/25 backdrop-blur-[2px]"
-          onClick={() => setActiveDrawer(null)}
-        >
-          <aside
-            aria-label={copy.bandMembers}
-            className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-              <div>
-                <h2 className="text-base font-extrabold text-slate-900">
-                  {copy.bandMembers} ({enabledCount}/10)
-                </h2>
-                <p className="text-xs font-semibold text-slate-500">
-                  {copy.bandMembersHint}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveDrawer(null)}
-                aria-label={copy.close}
-                className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-                {copy.close}
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4">
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {HK_INSTRUMENTS.map((inst) => {
-                  const track = song.tracks[inst.id];
-                  const isEnabled = track.enabled;
-
-                  return (
-                    <button
-                      key={inst.id}
-                      type="button"
-                      onClick={() => handleToggleEnabled(inst.id)}
-                      className={`relative flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition-all cursor-pointer ${
-                        isEnabled
-                          ? 'shadow-xs'
-                          : 'border-slate-100 bg-slate-50/70 opacity-75 hover:opacity-100 hover:border-slate-200'
-                      }`}
-                      style={
-                        isEnabled
-                          ? {
-                              borderColor: inst.color,
-                              backgroundColor: `${inst.color}12`,
-                            }
-                          : undefined
-                      }
-                    >
-                      <BandCharacterSvg
-                        instrumentId={inst.id}
-                        size={48}
-                        className="shrink-0"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-xs font-extrabold text-slate-900">
-                          {locale === 'zh' ? inst.nameZh : inst.nameEn}
-                        </div>
-                        <div className="truncate text-[11px] font-bold text-slate-500">
-                          {locale === 'zh'
-                            ? inst.characterZh
-                            : inst.characterEn}
-                        </div>
-                        <span className="mt-1 inline-block rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-500 border border-slate-200/70">
-                          {copy.categories[inst.category]}
-                        </span>
-                      </div>
-
-                      <span
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white transition-colors ${
-                          isEnabled ? '' : 'bg-slate-200 text-slate-500'
-                        }`}
-                        style={
-                          isEnabled
-                            ? { backgroundColor: inst.color }
-                            : undefined
-                        }
-                      >
-                        {isEnabled ? (
-                          <Check className="h-3.5 w-3.5 stroke-[3]" />
-                        ) : (
-                          <Plus className="h-3.5 w-3.5" />
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </aside>
-        </div>
-      )}
-
       {/* Settings Drawer (All Advanced Controls) */}
-      {activeDrawer === 'settings' && (
+      {settingsOpen && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-slate-900/25 backdrop-blur-[2px]"
-          onClick={() => setActiveDrawer(null)}
+          onClick={() => setSettingsOpen(false)}
         >
           <aside
             aria-label={copy.settings}
@@ -901,7 +863,7 @@ export function BandStudioShell() {
               </div>
               <button
                 type="button"
-                onClick={() => setActiveDrawer(null)}
+                onClick={() => setSettingsOpen(false)}
                 aria-label={copy.close}
                 className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
               >
@@ -911,34 +873,6 @@ export function BandStudioShell() {
             </div>
 
             <div className="flex-1 space-y-5 overflow-y-auto p-5">
-              {/* Duo / Full Band Mode switch */}
-              <div className="rounded-2xl border border-rose-100 bg-rose-50/70 p-4">
-                <div className="mb-2 text-xs font-extrabold text-slate-700">
-                  {locale === 'zh' ? '模式' : 'Mode'}
-                </div>
-                <div className="flex gap-2">
-                  {(['duo', 'full'] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => {
-                        handleModeChange(m);
-                        setActiveDrawer(null);
-                      }}
-                      className={`flex-1 rounded-xl px-3 py-2 text-xs font-extrabold transition-colors cursor-pointer ${
-                        mode === m
-                          ? 'bg-rose-500 text-white shadow-xs'
-                          : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      {m === 'duo'
-                        ? locale === 'zh' ? '二重奏模式' : 'Duo Mode'
-                        : locale === 'zh' ? '全樂隊模式' : 'Full Band Mode'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               {/* Stage Backdrop Switcher */}
               <div className="rounded-2xl border border-amber-100 bg-amber-50/60 p-4">
                 <div className="mb-2 text-xs font-extrabold text-slate-700">
@@ -951,13 +885,14 @@ export function BandStudioShell() {
                       type="button"
                       onClick={() => setStageTheme(t.id)}
                       aria-pressed={t.id === stageTheme}
-                      className={`rounded-xl px-3 py-2 text-xs font-extrabold transition-colors cursor-pointer ${
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition-colors cursor-pointer ${
                         t.id === stageTheme
                           ? 'bg-amber-400 text-slate-900 shadow-xs'
                           : 'border border-slate-200 bg-white text-slate-700 hover:bg-amber-50'
                       }`}
                     >
-                      {locale === 'zh' ? t.zh : t.en}
+                      <span aria-hidden="true">{t.emoji}</span>
+                      <span>{locale === 'zh' ? t.zh : t.en}</span>
                     </button>
                   ))}
                 </div>
