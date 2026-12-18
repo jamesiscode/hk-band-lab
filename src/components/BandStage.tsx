@@ -252,7 +252,7 @@ function FullBandStage({
   return (
     <section
       aria-label={copy.stageSubtitle}
-      className="relative flex flex-1 min-h-[300px] sm:min-h-[340px] lg:min-h-[380px] flex-col justify-end overflow-hidden bg-[#f7ebd8]"
+      className="relative z-0 flex flex-1 min-h-[250px] sm:min-h-[290px] lg:min-h-[220px] xl:min-h-[250px] flex-col justify-end overflow-hidden bg-[#f7ebd8]"
     >
       {/* Layer 1: Zero-flicker crisp preloaded local .webp backdrops */}
       {HK_STAGE_LOCALES.map((t) => (
@@ -274,7 +274,7 @@ function FullBandStage({
       />
 
       {/* Layer 3: Floating HK Locale Stage Switcher + Guest Pass + Unlock Clue Bubble */}
-      <div className="pointer-events-none absolute inset-x-3 top-2.5 z-30 flex flex-col items-center gap-1.5">
+      <div className="pointer-events-none absolute inset-x-3 top-2.5 z-20 flex flex-col items-center gap-1.5">
         {stageBadge && (
           <span className="pointer-events-auto inline-flex max-w-full items-center gap-1 truncate rounded-full border border-white/80 bg-white/90 px-3 py-0.5 text-[11px] font-extrabold text-slate-800 shadow-sm backdrop-blur-sm">
             <span aria-hidden="true">🎸</span>

@@ -116,8 +116,8 @@ export function SequencerGrid({
   const showPlayhead = isPlaying && countInBeat === null;
 
   return (
-    <div className="rounded-3xl border border-slate-200/70 bg-white px-3 py-3 shadow-xs sm:px-5 sm:py-4">
-      <div className="flex items-center gap-3 sm:gap-4">
+    <div className="rounded-3xl border border-slate-200/70 bg-white px-3 py-3 shadow-xs sm:px-5 sm:py-4 2xl:px-6 2xl:py-5">
+      <div className="flex items-center gap-3 sm:gap-4 2xl:gap-5">
         {/* Left Transport Cluster: Play/Stop + 1-Tap Woodblock Count-In Pill */}
         <div className="flex shrink-0 flex-col items-center gap-2 sm:flex-row">
           <button
@@ -215,8 +215,8 @@ export function SequencerGrid({
                       <div
                         className={`sticky left-0 z-20 flex shrink-0 items-center bg-white/95 pr-2 backdrop-blur-xs ${
                           instrument.isPercussion
-                            ? 'h-11 sm:h-12 w-20 sm:w-24'
-                            : 'h-8 sm:h-9 w-16 sm:w-20 justify-between'
+                            ? 'h-11 sm:h-12 2xl:h-[52px] w-20 sm:w-24'
+                            : 'h-8 sm:h-9 2xl:h-10 w-16 sm:w-20 justify-between'
                         }`}
                       >
                         {instrument.isPercussion && drumLabel ? (
@@ -263,8 +263,8 @@ export function SequencerGrid({
                               }}
                               className={`flex shrink-0 items-center justify-center transition-colors ${
                                 instrument.isPercussion
-                                  ? 'h-11 sm:h-12'
-                                  : 'h-8 sm:h-9'
+                                  ? 'h-11 sm:h-12 2xl:h-[52px]'
+                                  : 'h-8 sm:h-9 2xl:h-10'
                               } ${
                                 isBarStart
                                   ? 'border-l-2 border-slate-300/90'
@@ -300,23 +300,23 @@ export function SequencerGrid({
                                   className={`rounded-full transition-all duration-150 ${
                                     isCellActive
                                       ? instrument.isPercussion
-                                        ? `h-7 w-7 sm:h-8 sm:w-8 ${
+                                        ? `h-7 w-7 sm:h-8 sm:w-8 2xl:h-9 2xl:w-9 ${
                                             isPlayhead
                                               ? 'scale-110'
                                               : 'group-hover:scale-105'
                                           }`
-                                        : `h-6 w-6 sm:h-7 sm:w-7 ${
+                                        : `h-6 w-6 sm:h-7 sm:w-7 2xl:h-8 2xl:w-8 ${
                                             isPlayhead
                                               ? 'scale-110'
                                               : 'group-hover:scale-105'
                                           }`
                                       : instrument.isPercussion
-                                        ? `h-4 w-4 ${
+                                        ? `h-4 w-4 2xl:h-[18px] 2xl:w-[18px] ${
                                             isPlayhead
                                               ? 'scale-110'
                                               : 'bg-slate-200/85 group-hover:bg-slate-300 group-hover:scale-110'
                                           }`
-                                        : `h-3.5 w-3.5 ${
+                                        : `h-3.5 w-3.5 2xl:h-4 2xl:w-4 ${
                                             isPlayhead
                                               ? 'scale-110'
                                               : 'bg-slate-200/85 group-hover:bg-slate-300 group-hover:scale-110'

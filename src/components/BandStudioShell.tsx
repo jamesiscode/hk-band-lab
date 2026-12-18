@@ -1078,97 +1078,125 @@ export function BandStudioShell() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#fdfcf8] text-slate-800">
-      {/* Kid-First Slim Header: Title + Nickname Pill + Jukebox + Share + Tour + Settings + Locale */}
-      <header className="sticky top-0 z-30 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-slate-100 bg-white/95 px-3 py-1.5 backdrop-blur-xs sm:px-5 md:h-14 md:flex-nowrap md:py-0">
-        <div className="flex min-w-0 items-center gap-2 shrink-0">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-amber-400 text-white shadow-xs">
-            <Music2 className="h-4 w-4" />
+      {/* Unified Sticky Top Dock: Header + LiveCoachBanner */}
+      <div className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-sm shadow-xs">
+        {/* Kid-First Slim Header: Title + Nickname Pill + Jukebox + Share + Tour + Settings + Locale */}
+        <header className="w-full border-b border-slate-100">
+          <div className="mx-auto flex min-h-14 max-w-7xl 2xl:max-w-[1480px] flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-1.5 sm:px-5 md:h-14 md:flex-nowrap md:py-0 2xl:gap-x-3">
+            <div className="flex min-w-0 items-center gap-2 shrink-0 2xl:gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-amber-400 text-white shadow-xs">
+                <Music2 className="h-4 w-4" />
+              </div>
+              <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
+                {copy.appTitle}
+              </h1>
+              <button
+                type="button"
+                onClick={() => setNicknameModalOpen(true)}
+                title={copy.editNickname}
+                aria-label={`${copy.editNickname}: ${bandNickname || copy.whoPlayingPlaceholder}`}
+                className="inline-flex max-w-[136px] sm:max-w-[180px] items-center gap-1 rounded-full border border-amber-200 bg-amber-50/85 px-2.5 py-1 text-[11px] sm:text-xs font-extrabold text-amber-950 transition-colors hover:bg-amber-100 cursor-pointer"
+              >
+                <span aria-hidden="true">🎸</span>
+                <span className="truncate">{bandNickname || copy.whoPlayingPlaceholder}</span>
+                <Pencil className="h-3 w-3 shrink-0 text-amber-700" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 sm:gap-2 2xl:gap-2.5">
+              <button
+                type="button"
+                onClick={() => setJukeboxOpen(true)}
+                className={`${pulse(highlightTarget === 'jukebox')}inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 to-amber-400 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:opacity-90 cursor-pointer`}
+              >
+                <span aria-hidden="true">🎵</span>
+                <span>{copy.jukebox}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShareOpen(true);
+                  markStudioProduced();
+                }}
+                aria-label={copy.shareBeat}
+                className={`${pulse(highlightTarget === 'share')}inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-sky-700 hover:bg-sky-100 cursor-pointer`}
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{copy.shareBeat}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTourOpen(true)}
+                aria-label={`${copy.tourButton} (${tourProgress.completedMissionIds.length}/${TOTAL_MISSIONS})`}
+                className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-amber-900 hover:bg-amber-100 cursor-pointer"
+              >
+                <Trophy className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                <span className="hidden sm:inline">{copy.tourButton}</span>
+                <span>({tourProgress.completedMissionIds.length}/{TOTAL_MISSIONS})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSettingsOpen((prev) => !prev)}
+                aria-label={copy.settings}
+                className={`${pulse(highlightTarget === 'settings')}inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-slate-700 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 cursor-pointer`}
+              >
+                <Settings className="h-3.5 w-3.5 text-slate-500" />
+                <span className="hidden sm:inline">{copy.settings}</span>
+                <span className="hidden text-[11px] font-semibold text-slate-400 xl:inline">
+                  · {song.bpm} {copy.bpmUnit}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setLocale((prev) => (prev === 'zh' ? 'en' : 'zh'))
+                }
+                aria-label="Toggle language"
+                className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold transition-colors hover:bg-slate-100 cursor-pointer"
+              >
+                <span
+                  className={locale === 'zh' ? 'text-slate-900' : 'text-slate-400'}
+                >
+                  繁
+                </span>
+                <span className="text-slate-300">/</span>
+                <span
+                  className={locale === 'en' ? 'text-slate-900' : 'text-slate-400'}
+                >
+                  EN
+                </span>
+              </button>
+            </div>
           </div>
-          <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
-            {copy.appTitle}
-          </h1>
-          <button
-            type="button"
-            onClick={() => setNicknameModalOpen(true)}
-            title={copy.editNickname}
-            aria-label={`${copy.editNickname}: ${bandNickname || copy.whoPlayingPlaceholder}`}
-            className="inline-flex max-w-[136px] sm:max-w-[180px] items-center gap-1 rounded-full border border-amber-200 bg-amber-50/85 px-2.5 py-1 text-[11px] sm:text-xs font-extrabold text-amber-950 transition-colors hover:bg-amber-100 cursor-pointer"
-          >
-            <span aria-hidden="true">🎸</span>
-            <span className="truncate">{bandNickname || copy.whoPlayingPlaceholder}</span>
-            <Pencil className="h-3 w-3 shrink-0 text-amber-700" aria-hidden="true" />
-          </button>
-        </div>
+        </header>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={() => setJukeboxOpen(true)}
-            className={`${pulse(highlightTarget === 'jukebox')}inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 to-amber-400 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:opacity-90 cursor-pointer`}
-          >
-            <span aria-hidden="true">🎵</span>
-            <span>{copy.jukebox}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setShareOpen(true);
-              markStudioProduced();
-            }}
-            aria-label={copy.shareBeat}
-            className={`${pulse(highlightTarget === 'share')}inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-sky-700 hover:bg-sky-100 cursor-pointer`}
-          >
-            <Share2 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{copy.shareBeat}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTourOpen(true)}
-            aria-label={`${copy.tourButton} (${tourProgress.completedMissionIds.length}/${TOTAL_MISSIONS})`}
-            className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-amber-900 hover:bg-amber-100 cursor-pointer"
-          >
-            <Trophy className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-            <span className="hidden sm:inline">{copy.tourButton}</span>
-            <span>({tourProgress.completedMissionIds.length}/{TOTAL_MISSIONS})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSettingsOpen((prev) => !prev)}
-            aria-label={copy.settings}
-            className={`${pulse(highlightTarget === 'settings')}inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-slate-700 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 cursor-pointer`}
-          >
-            <Settings className="h-3.5 w-3.5 text-slate-500" />
-            <span className="hidden sm:inline">{copy.settings}</span>
-            <span className="hidden text-[11px] font-semibold text-slate-400 xl:inline">
-              · {song.bpm} {copy.bpmUnit}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              setLocale((prev) => (prev === 'zh' ? 'en' : 'zh'))
+        {activeMission && (
+          <LiveCoachBanner
+            locale={locale}
+            mission={activeMission}
+            statuses={missionStatuses}
+            completed={missionDone}
+            hasNextMission={
+              !!getNextMission(activeMission.id, tourProgress.completedMissionIds)
             }
-            aria-label="Toggle language"
-            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold transition-colors hover:bg-slate-100 cursor-pointer"
-          >
-            <span
-              className={locale === 'zh' ? 'text-slate-900' : 'text-slate-400'}
-            >
-              繁
-            </span>
-            <span className="text-slate-300">/</span>
-            <span
-              className={locale === 'en' ? 'text-slate-900' : 'text-slate-400'}
-            >
-              EN
-            </span>
-          </button>
-        </div>
-      </header>
+            onHearExample={() =>
+              playExampleNotes(activeMission.exampleNotes, activeMission.exampleScale)
+            }
+            onNextMission={() => {
+              const next = getNextMission(
+                activeMission.id,
+                tourProgress.completedMissionIds
+              );
+              if (next) handleStartMission(next.id);
+            }}
+            onClose={handleCloseCoach}
+          />
+        )}
+      </div>
 
       <WelcomeNicknameModal
         open={nicknameModalOpen}
@@ -1267,29 +1295,6 @@ export function BandStudioShell() {
         </div>
       )}
 
-      {activeMission && (
-        <LiveCoachBanner
-          locale={locale}
-          mission={activeMission}
-          statuses={missionStatuses}
-          completed={missionDone}
-          hasNextMission={
-            !!getNextMission(activeMission.id, tourProgress.completedMissionIds)
-          }
-          onHearExample={() =>
-            playExampleNotes(activeMission.exampleNotes, activeMission.exampleScale)
-          }
-          onNextMission={() => {
-            const next = getNextMission(
-              activeMission.id,
-              tourProgress.completedMissionIds
-            );
-            if (next) handleStartMission(next.id);
-          }}
-          onClose={handleCloseCoach}
-        />
-      )}
-
       {/* Stage with 1.5x Dancing Puppets, Spotlights & Crisp Local .webp Backdrops */}
       <BandStage
         locale={locale}
@@ -1314,9 +1319,9 @@ export function BandStudioShell() {
 
       {/* Unified Tap-to-Invite Band Dock + Circular-Dot Music Sheet */}
       <section className="shrink-0 border-t border-slate-100 bg-[#fafaf8] px-3 pb-4 pt-2.5 sm:px-6 sm:pb-5">
-        <div className="mx-auto max-w-6xl space-y-2.5">
+        <div className="mx-auto max-w-7xl 2xl:max-w-[1480px] space-y-2.5 2xl:space-y-3">
           {/* 10-Character Horizontal Tap-to-Invite Dock */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1.5 pt-0.5 sheet-scrollbar lg:justify-center">
+          <div className="flex items-center gap-2 2xl:gap-2.5 overflow-x-auto pb-1.5 pt-0.5 sheet-scrollbar lg:justify-center">
             {HK_INSTRUMENTS.map((inst) => {
               const isEnabled = song.tracks[inst.id].enabled;
               const isSelected = isEnabled && selectedInstrument === inst.id;
@@ -1336,7 +1341,7 @@ export function BandStudioShell() {
                         ? copy.shortNames[inst.id]
                         : `${copy.inviteToStage}: ${copy.shortNames[inst.id]}`
                     }
-                    className={`${pulse(highlightTarget === inst.id)}peer flex w-[72px] sm:w-20 flex-col items-center gap-1 rounded-2xl border-2 px-1.5 py-2 transition-all cursor-pointer active:scale-95 ${
+                    className={`${pulse(highlightTarget === inst.id)}peer flex w-[72px] sm:w-20 2xl:w-[86px] flex-col items-center gap-1 rounded-2xl border-2 px-1.5 py-2 transition-all cursor-pointer active:scale-95 ${
                       isEnabled
                         ? isSelected
                           ? 'bg-white shadow-md'

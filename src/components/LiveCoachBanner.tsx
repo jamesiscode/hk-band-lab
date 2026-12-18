@@ -34,9 +34,9 @@ export function LiveCoachBanner({
       role="region"
       aria-label={copy.coachLabel}
       aria-live="polite"
-      className="relative z-20 border-b-2 border-amber-300 bg-gradient-to-r from-amber-50 via-white to-rose-50 px-3 py-2 shadow-sm sm:px-6"
+      className="border-b-2 border-amber-300 bg-gradient-to-r from-amber-50 via-white to-rose-50 px-3 py-1.5 shadow-sm sm:px-6 sm:py-2"
     >
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="mx-auto flex max-w-7xl 2xl:max-w-[1480px] flex-wrap items-center gap-x-4 gap-y-1.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-xl" aria-hidden="true">
             {completed ? '🎉' : mission.emoji}
