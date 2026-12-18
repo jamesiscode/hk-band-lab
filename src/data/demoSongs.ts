@@ -434,6 +434,10 @@ export const CLASSIC_PRESETS = MUSIC_PRESETS.filter((p) => p.type === 'classic')
 export const CREATIVE_LAB_PRESETS = MUSIC_PRESETS.filter((p) => p.type === 'creative_lab');
 
 const BASS_ROWS = [7, 7, 5, 7];
+const HK_INSTRUMENT_IDS: InstrumentId[] = [
+  'chinese_drum', 'woodblock', 'triangle_tambourine', 'guitar_bass', 'guzheng',
+  'piano_melodica', 'dizi', 'erhu', 'recorder', 'xylophone',
+];
 const PERCUSSION: InstrumentId[] = ['chinese_drum', 'woodblock', 'triangle_tambourine'];
 
 /** Map a note name (e.g. 'A4') to the nearest row in the given scale. */
@@ -529,6 +533,87 @@ export function buildTrackPatterns(
       hit++;
     }
     result[id] = pattern;
+  }
+  return result;
+}
+
+/** Scale rows used for gentle chord / arpeggio pulses (root, third-ish, fifth-ish). */
+const CHORD_ROWS: Record<ScaleId, number[]> = {
+  pentatonic: [7, 5, 4, 3],
+  major: [7, 5, 4, 2],
+};
+
+/**
+ * Build complementary patterns for ALL 10 instruments of a preset.
+ * Bespoke preset parts (buildTrackPatterns) always win; any instrument that
+ * the preset does not already play gets a tasteful companion part so that
+ * inviting it to the stage during a Jukebox song sounds musical right away.
+ */
+export function buildAllInstrumentPatterns(
+  preset: MusicPreset,
+  totalSteps = 32
+): Record<InstrumentId, Record<number, number[]>> {
+  const base = buildTrackPatterns(preset, totalSteps);
+  const result = {} as Record<InstrumentId, Record<number, number[]>>;
+  const has = (id: InstrumentId): boolean =>
+    !!base[id] && Object.keys(base[id] as object).length > 0;
+  const duoRow = (r: number, s: number): boolean => !!preset.duoPattern[r]?.[s % 32];
+  const chord = CHORD_ROWS[preset.scale];
+  const melodyAt = (s: number): number | null => {
+    const note = preset.melody?.[s % 32];
+    return note ? noteToRow(note, preset.scale) : null;
+  };
+
+  for (const inst of HK_INSTRUMENT_IDS) {
+    if (has(inst)) {
+      result[inst] = base[inst] as Record<number, number[]>;
+      continue;
+    }
+    const p: Record<number, number[]> = {};
+    for (let s = 0; s < totalSteps; s++) {
+      switch (inst) {
+        case 'chinese_drum': {
+          if (duoRow(0, s)) p[s] = [0];
+          else if (duoRow(1, s)) p[s] = [1];
+          break;
+        }
+        case 'woodblock': {
+          if (duoRow(1, s)) p[s] = [0];
+          else if (duoRow(0, s) && s % 8 === 4) p[s] = [1];
+          break;
+        }
+        case 'triangle_tambourine': {
+          if (s % 8 === 0) p[s] = [0];
+          else if (s % 8 === 4) p[s] = [1];
+          break;
+        }
+        case 'guitar_bass': {
+          if (s % 8 === 0 || s % 8 === 4) {
+            const beat = Math.floor(s / 4);
+            p[s] = [BASS_ROWS[beat % BASS_ROWS.length]];
+          }
+          break;
+        }
+        case 'guzheng':
+        case 'piano_melodica': {
+          if (s % 4 === 0) {
+            const idx = (s / 4) % chord.length;
+            p[s] = [chord[inst === 'guzheng' ? idx : (chord.length - 1 - idx + chord.length) % chord.length]];
+          }
+          break;
+        }
+        default: {
+          // dizi, erhu, recorder, xylophone follow the melody (or sparse highlights)
+          const m = melodyAt(s);
+          if (preset.melody) {
+            if (m !== null) p[s] = [m];
+          } else if (s % 4 === 0) {
+            p[s] = [chord[(s / 4) % chord.length] - 2 >= 0 ? chord[(s / 4) % chord.length] - 2 : 0];
+          }
+        }
+      }
+    }
+    result[inst] = p;
   }
   return result;
 }

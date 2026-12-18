@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Clock,
@@ -48,21 +48,34 @@ import {
 } from '../utils/musicMath';
 import { JukeboxDrawer } from './JukeboxDrawer';
 import { ShareModal } from './ShareModal';
-import { TourModal } from './TourModal';
+import { missionReadAloudText, TourModal } from './TourModal';
 import { WelcomeNicknameModal } from './WelcomeNicknameModal';
 import {
-  evaluateTourStops,
-  getActiveInstrumentsWithNotesCount,
-  getTourStopById,
-  getTourStopForStage,
-  HK_BAND_TOUR_STOPS,
+  evaluateMissionSteps,
+  getLevelForStage,
+  getLevelProgress,
+  getNextHighlight,
+  getNextMission,
+  isLevelComplete,
+  isMissionComplete,
+  isReadyToLatchPlay,
+  LEVEL_BY_ID,
   loadSyncedTourState,
+  MISSION_BY_ID,
   saveSyncedTourState,
+  TOTAL_MISSIONS,
+  type MissionDef,
+  type MissionEvalContext,
   type TourProgressState,
-  type TourStopDef,
-  type TourStopId,
 } from '../data/tour';
-import { buildTrackPatterns, type MusicPreset } from '../data/demoSongs';
+import { LiveCoachBanner } from './LiveCoachBanner';
+import { playExampleNotes, speakText, stopExample, stopSpeaking } from '../utils/missionAudio';
+import {
+  buildAllInstrumentPatterns,
+  buildTrackPatterns,
+  MUSIC_PRESETS,
+  type MusicPreset,
+} from '../data/demoSongs';
 import { BandCharacterSvg } from './BandCharacterSvg';
 import { BandStage } from './BandStage';
 import { SequencerGrid } from './SequencerGrid';
@@ -109,9 +122,20 @@ export function BandStudioShell() {
   const [lockedClueStage, setLockedClueStage] = useState<StageThemeId | null>(
     null
   );
-  const [tourToastStop, setTourToastStop] = useState<TourStopDef | null>(null);
-  const [isPresetUntouched, setIsPresetUntouched] = useState(false);
-  const [starterHeritageEdited, setStarterHeritageEdited] = useState(false);
+  const [celebration, setCelebration] = useState<{
+    text: string;
+    stageId?: StageThemeId;
+    nextMissionId?: string;
+  } | null>(null);
+  const [activeMissionId, setActiveMissionId] = useState<string | null>(null);
+  const [missionDone, setMissionDone] = useState(false);
+  const [playLatched, setPlayLatched] = useState(false);
+  const [extraInvites, setExtraInvites] = useState(0);
+  const [notesToggledSincePreset, setNotesToggledSincePreset] = useState(0);
+  const [producedThisMission, setProducedThisMission] = useState(false);
+  const presetCompanionsRef = useRef<Partial<
+    Record<InstrumentId, Record<number, number[]>>
+  > | null>(null);
   const [song, setSong] = useState<BandSong>(() => createStarterSong());
   const [selectedInstrument, setSelectedInstrument] =
     useState<InstrumentId>('chinese_drum');
@@ -181,98 +205,12 @@ export function BandStudioShell() {
       window.clearTimeout(unlockToastTimerRef.current);
       unlockToastTimerRef.current = null;
     }
-    setTourToastStop(null);
+    setCelebration(null);
   }, []);
 
-  const commitTourUpdate = useCallback(
-    (
-      baseTour: TourProgressState,
-      candidateStopIds: TourStopId[],
-      preferredStage?: StageThemeId
-    ) => {
-      const existingCompleted = new Set<TourStopId>(baseTour.completedIds);
-      const freshStops = candidateStopIds
-        .filter((id) => !existingCompleted.has(id))
-        .map((id) => getTourStopById(id));
-
-      const mergedCompleted = Array.from(
-        new Set<TourStopId>([...baseTour.completedIds, ...candidateStopIds])
-      );
-      const mergedLocalesInput = [...unlockedLocalesRef.current];
-      for (const stop of freshStops) {
-        if (
-          stop.unlocksStage &&
-          !mergedLocalesInput.includes(stop.unlocksStage)
-        ) {
-          mergedLocalesInput.push(stop.unlocksStage);
-        }
-      }
-
-      const finalTour: TourProgressState = {
-        ...baseTour,
-        completedIds: mergedCompleted,
-      };
-
-      const normalizedLocales = saveSyncedTourState(
-        finalTour,
-        mergedLocalesInput
-      );
-      const syncedCompleted = Array.from(
-        new Set<TourStopId>([
-          ...finalTour.completedIds,
-          ...HK_BAND_TOUR_STOPS.filter(
-            (s) => s.unlocksStage && normalizedLocales.includes(s.unlocksStage)
-          ).map((s) => s.id),
-        ])
-      );
-      const syncedTour: TourProgressState = {
-        ...finalTour,
-        completedIds: syncedCompleted,
-      };
-
-      tourProgressRef.current = syncedTour;
-      setTourProgress(syncedTour);
-      unlockedLocalesRef.current = normalizedLocales;
-      setUnlockedLocales(normalizedLocales);
-
-      if (freshStops.length > 0) {
-        setLockedClueStage((prev) =>
-          prev && normalizedLocales.includes(prev) ? null : prev
-        );
-
-        const primary =
-          (preferredStage
-            ? freshStops.find((s) => s.unlocksStage === preferredStage)
-            : undefined) ??
-          freshStops.find((s) => s.unlocksStage !== undefined) ??
-          freshStops[0];
-
-        setTourToastStop(primary);
-        if (unlockToastTimerRef.current !== null) {
-          window.clearTimeout(unlockToastTimerRef.current);
-        }
-        unlockToastTimerRef.current = window.setTimeout(() => {
-          setTourToastStop(null);
-          unlockToastTimerRef.current = null;
-        }, 7500);
-      }
-    },
-    []
-  );
-
   const markStudioProduced = useCallback(() => {
-    if (
-      tourProgressRef.current.studioProduced &&
-      tourProgressRef.current.completedIds.includes('stop_producer')
-    ) {
-      return;
-    }
-    const nextTour: TourProgressState = {
-      ...tourProgressRef.current,
-      studioProduced: true,
-    };
-    commitTourUpdate(nextTour, ['stop_producer']);
-  }, [commitTourUpdate]);
+    setProducedThisMission(true);
+  }, []);
 
   const handleSelectStage = useCallback(
     (id: StageThemeId) => {
@@ -329,48 +267,31 @@ export function BandStudioShell() {
     setActiveInstruments([]);
     setHitCounts(createInitialHitCounts());
     setCurrentPresetId(p.id);
-    setIsPresetUntouched(true);
-    setStarterHeritageEdited(false);
     dismissLockedClue();
     setStageTheme(p.recommendedStage);
     setJukeboxOpen(false);
 
-    const prevTour = tourProgressRef.current;
-    let nextClassics = prevTour.classicSongsPlayed;
+    setExtraInvites(0);
+    setNotesToggledSincePreset(0);
     if (
       p.type === 'classic' &&
       (p.category === 'cantonese' || p.category === 'chinese') &&
-      !nextClassics.includes(p.id)
+      !tourProgressRef.current.classicSongsPlayed.includes(p.id)
     ) {
-      nextClassics = [...nextClassics, p.id];
-    }
-    const nextGrand = prevTour.playedGrandEnsemble || p.id === 'lab_grand';
-    const nextTour: TourProgressState = {
-      ...prevTour,
-      classicSongsPlayed: nextClassics,
-      playedGrandEnsemble: nextGrand,
-    };
-
-    const candidateStops: TourStopId[] = [];
-    if (nextClassics.length >= 2) {
-      candidateStops.push('stop_tram');
-    }
-    if (nextGrand) {
-      candidateStops.push('stop_fireworks');
-    }
-
-    if (
-      nextClassics !== prevTour.classicSongsPlayed ||
-      nextGrand !== prevTour.playedGrandEnsemble ||
-      candidateStops.some((id) => !prevTour.completedIds.includes(id))
-    ) {
-      commitTourUpdate(nextTour, candidateStops, p.recommendedStage);
+      const nextTour: TourProgressState = {
+        ...tourProgressRef.current,
+        classicSongsPlayed: [...tourProgressRef.current.classicSongsPlayed, p.id],
+      };
+      tourProgressRef.current = nextTour;
+      setTourProgress(nextTour);
+      saveSyncedTourState(nextTour, unlockedLocalesRef.current);
     }
 
     const presetTotalSteps = 32;
     const stepsPerBar = TIME_SIGNATURES[p.timeSignature].stepsPerBar;
     const bars = Math.max(1, Math.ceil(presetTotalSteps / stepsPerBar));
     const patterns = buildTrackPatterns(p, presetTotalSteps);
+    presetCompanionsRef.current = buildAllInstrumentPatterns(p, presetTotalSteps);
 
     const base = createStarterSong();
     const tracks = { ...base.tracks };
@@ -423,30 +344,95 @@ export function BandStudioShell() {
     await startBandPlayback(false);
   };
 
-  useEffect(() => {
-    if (nicknameModalOpen) return;
-    const satisfied = evaluateTourStops({
+  const currentPresetDef = useMemo(
+    () => (currentPresetId ? MUSIC_PRESETS.find((x) => x.id === currentPresetId) : undefined),
+    [currentPresetId]
+  );
+  const activeMission: MissionDef | null = activeMissionId
+    ? (MISSION_BY_ID[activeMissionId] ?? null)
+    : null;
+  const missionCtx = useMemo<MissionEvalContext>(
+    () => ({
       song,
-      isPresetUntouched,
-      starterHeritageEdited,
-      classicSongsPlayedCount: tourProgress.classicSongsPlayed.length,
-      playedGrandEnsemble: tourProgress.playedGrandEnsemble,
-      studioProduced: tourProgress.studioProduced,
-    });
-    const newlySatisfied = satisfied.filter(
-      (id) => !tourProgressRef.current.completedIds.includes(id)
-    );
-    if (newlySatisfied.length > 0) {
-      commitTourUpdate(tourProgressRef.current, newlySatisfied);
+      selectedInstrument,
+      presetId: currentPresetId,
+      presetType: currentPresetDef?.type ?? null,
+      presetCategory: currentPresetDef?.category ?? null,
+      extraInvites,
+      notesToggledSincePreset,
+      playLatched,
+      producedThisMission,
+    }),
+    [
+      song,
+      selectedInstrument,
+      currentPresetId,
+      currentPresetDef,
+      extraInvites,
+      notesToggledSincePreset,
+      playLatched,
+      producedThisMission,
+    ]
+  );
+
+  // Latch the "press Play" step once the earlier steps are satisfied.
+  useEffect(() => {
+    if (!activeMission || missionDone || nicknameModalOpen || playLatched) return;
+    if (isPlaying && isReadyToLatchPlay(activeMission, missionCtx)) {
+      setPlayLatched(true);
     }
-  }, [
-    song,
-    isPresetUntouched,
-    starterHeritageEdited,
-    tourProgress,
-    nicknameModalOpen,
-    commitTourUpdate,
-  ]);
+  }, [activeMission, missionDone, nicknameModalOpen, playLatched, isPlaying, missionCtx]);
+
+  // Complete the active mission as soon as every step is live-satisfied.
+  useEffect(() => {
+    if (!activeMission || missionDone || nicknameModalOpen) return;
+    if (!isMissionComplete(activeMission, missionCtx)) return;
+    setMissionDone(true);
+    const prev = tourProgressRef.current;
+    const nick = bandNickname.trim() || (locale === 'zh' ? '小樂手' : 'friend');
+    const nextMission = getNextMission(
+      activeMission.id,
+      [...prev.completedMissionIds, activeMission.id]
+    );
+    let text = I18N[locale].missionCompleteToast
+      .replace('{nickname}', nick)
+      .replace(
+        '{mission}',
+        locale === 'zh' ? activeMission.titleZh : activeMission.titleEn
+      );
+    let stageId: StageThemeId | undefined;
+    if (!prev.completedMissionIds.includes(activeMission.id)) {
+      const next: TourProgressState = {
+        ...prev,
+        completedMissionIds: [...prev.completedMissionIds, activeMission.id],
+      };
+      const before = unlockedLocalesRef.current;
+      const normalized = saveSyncedTourState(next, before);
+      tourProgressRef.current = next;
+      setTourProgress(next);
+      unlockedLocalesRef.current = normalized;
+      setUnlockedLocales(normalized);
+      if (isLevelComplete(activeMission.level, next.completedMissionIds)) {
+        const lvl = LEVEL_BY_ID[activeMission.level];
+        const stage = STAGE_LOCALE_BY_ID[lvl.stageId];
+        stageId = lvl.stageId;
+        setLockedClueStage((cur) => (cur && normalized.includes(cur) ? null : cur));
+        text = I18N[locale].levelCompleteToast
+          .replace('{nickname}', nick)
+          .replace('{level}', locale === 'zh' ? lvl.nameZh : lvl.nameEn)
+          .replace('{trophy}', `${lvl.trophyEmoji} ${locale === 'zh' ? lvl.trophyZh : lvl.trophyEn}`)
+          .replace('{stage}', `${stage.emoji} ${locale === 'zh' ? stage.nameZh : stage.nameEn}`);
+      }
+    }
+    setCelebration({ text, stageId, nextMissionId: nextMission?.id });
+    if (unlockToastTimerRef.current !== null) {
+      window.clearTimeout(unlockToastTimerRef.current);
+    }
+    unlockToastTimerRef.current = window.setTimeout(() => {
+      setCelebration(null);
+      unlockToastTimerRef.current = null;
+    }, 8000);
+  }, [activeMission, missionDone, nicknameModalOpen, missionCtx, bandNickname, locale]);
 
   useEffect(() => {
     songRef.current = song;
@@ -504,6 +490,15 @@ export function BandStudioShell() {
     Math.round((durationSeconds / 60) * 100)
   );
 
+  const missionStatuses = activeMission
+    ? evaluateMissionSteps(activeMission, missionCtx)
+    : [];
+  const highlightTarget =
+    activeMission && !missionDone
+      ? getNextHighlight(activeMission, missionCtx)
+      : undefined;
+  const pulse = (on: boolean) => (on ? 'anim-coach-pulse ' : '');
+
   const triggerStageTapAnimation = useCallback((id: InstrumentId) => {
     setTappedInstrument(id);
     setHitCounts((prev) => ({
@@ -540,8 +535,6 @@ export function BandStudioShell() {
     const totalSteps = shared.totalSteps ?? base.totalSteps;
     const stepsPerBar = TIME_SIGNATURES[timeSignature].stepsPerBar;
     const firstEnabled = HK_INSTRUMENTS.map((i) => i.id).find((id) => tracks[id].enabled);
-    setIsPresetUntouched(true);
-    setStarterHeritageEdited(false);
     setSong({
       ...base,
       bpm: shared.bpm ?? base.bpm,
@@ -580,9 +573,11 @@ export function BandStudioShell() {
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-    showToast(I18N[locale].audioDownloaded);
+    showToast(
+      `${bandNickname ? I18N[locale].greatJob.replace('{nickname}', bandNickname) + ' ' : ''}${I18N[locale].audioDownloaded}`
+    );
     markStudioProduced();
-  }, [showToast, locale, buildWavFilename, markStudioProduced]);
+  }, [showToast, locale, buildWavFilename, markStudioProduced, bandNickname]);
 
   const handleToggleRecord = async () => {
     if (isRecording) {
@@ -630,61 +625,57 @@ export function BandStudioShell() {
     setNicknameModalOpen(false);
   };
 
-  const handleTryTourStop = (stopId: TourStopId) => {
-    setIsPresetUntouched(false);
-    const enable = (prev: BandSong, id: InstrumentId): BandSong => ({
-      ...prev,
-      tracks: {
-        ...prev.tracks,
-        [id]: { ...prev.tracks[id], enabled: true, muted: false },
-      },
-    });
-    let focus: InstrumentId = selectedInstrument;
-    setSong((prev) => {
-      let next = prev;
-      if (stopId === 'stop_harbour') {
-        const stepsPerBar = TIME_SIGNATURES['2/4'].stepsPerBar;
-        next = {
-          ...next,
-          timeSignature: '2/4',
-          bars: Math.max(1, Math.ceil(getEffectiveTotalSteps(next) / stepsPerBar)),
-        };
-        next = enable(next, 'chinese_drum');
-      } else if (stopId === 'stop_nightmarket') {
-        next = enable(enable(next, 'chinese_drum'), 'xylophone');
-      } else if (stopId === 'stop_tram') {
-        next = { ...next, scale: 'pentatonic' };
-        next = enable(next, 'guzheng');
-      } else if (stopId === 'stop_fireworks') {
-        const stepsPerBar = TIME_SIGNATURES[next.timeSignature].stepsPerBar;
-        next = {
-          ...next,
-          totalSteps: 32,
-          bars: Math.max(1, Math.ceil(32 / stepsPerBar)),
-        };
-      }
-      return next;
-    });
-    if (stopId === 'stop_harbour') focus = 'chinese_drum';
-    else if (stopId === 'stop_nightmarket') focus = 'xylophone';
-    else if (stopId === 'stop_tram') focus = 'guzheng';
-    setSelectedInstrument(focus);
+  const handleStartMission = (missionId: string) => {
+    if (isPlaying) {
+      if (isRecording) void finishRecording();
+      bandAudio.stop();
+      setIsPlaying(false);
+      setCountInBeat(null);
+      setCurrentStep(0);
+      setActiveInstruments([]);
+    }
+    dismissUnlockToast();
+    setActiveMissionId(missionId);
+    setMissionDone(false);
+    setPlayLatched(false);
+    setProducedThisMission(false);
     setTourOpen(false);
+    setSettingsOpen(false);
+  };
+
+  const handleCloseCoach = () => {
+    stopExample();
+    stopSpeaking();
+    setActiveMissionId(null);
+    setMissionDone(false);
+    setPlayLatched(false);
   };
 
   const handleInviteToStage = (id: InstrumentId) => {
-    setIsPresetUntouched(false);
-    setSong((prev) => ({
-      ...prev,
-      tracks: {
-        ...prev.tracks,
-        [id]: {
-          ...prev.tracks[id],
-          enabled: true,
-          muted: false,
+    const wasEnabled = song.tracks[id].enabled;
+    if (!wasEnabled) setExtraInvites((n) => n + 1);
+    const companion = presetCompanionsRef.current?.[id];
+    setSong((prev) => {
+      const track = prev.tracks[id];
+      const hasNotes = Object.values(track.pattern).some((rows) => rows.length > 0);
+      let pattern = track.pattern;
+      if (!hasNotes && companion) {
+        const limit = getEffectiveTotalSteps(prev);
+        pattern = {};
+        for (const [stepKey, rows] of Object.entries(companion)) {
+          if (Number(stepKey) < limit && rows.length > 0) {
+            pattern[Number(stepKey)] = [...rows];
+          }
+        }
+      }
+      return {
+        ...prev,
+        tracks: {
+          ...prev.tracks,
+          [id]: { ...track, enabled: true, muted: false, pattern },
         },
-      },
-    }));
+      };
+    });
     setSelectedInstrument(id);
     triggerStageTapAnimation(id);
     const def = INSTRUMENT_BY_ID[id];
@@ -697,7 +688,6 @@ export function BandStudioShell() {
     );
     if (currentlyEnabled.length <= 1) return;
 
-    setIsPresetUntouched(false);
     setSong((prev) => ({
       ...prev,
       tracks: {
@@ -733,7 +723,6 @@ export function BandStudioShell() {
   };
 
   const handleTimeSignatureChange = (nextTs: TimeSignatureId) => {
-    setIsPresetUntouched(false);
     setSong((prev) => {
       const stepsPerBar = TIME_SIGNATURES[nextTs].stepsPerBar;
       const currentSteps = getEffectiveTotalSteps(prev);
@@ -751,7 +740,6 @@ export function BandStudioShell() {
   };
 
   const handleScaleChange = (nextScale: ScaleId) => {
-    setIsPresetUntouched(false);
     setSong((prev) => ({
       ...prev,
       scale: nextScale,
@@ -779,7 +767,6 @@ export function BandStudioShell() {
     }
     if (nextSteps === currentSteps) return;
 
-    setIsPresetUntouched(false);
     setSong((prev) => {
       const stepsPerBar = TIME_SIGNATURES[prev.timeSignature].stepsPerBar;
       const nextBars = Math.max(1, Math.ceil(nextSteps / stepsPerBar));
@@ -796,7 +783,6 @@ export function BandStudioShell() {
     const limit = getMaxBarsForOneMinute(song.bpm, song.timeSignature);
     if (song.bars >= limit) return;
 
-    setIsPresetUntouched(false);
     setSong((prev) => {
       const prevLimit = getMaxBarsForOneMinute(prev.bpm, prev.timeSignature);
       if (prev.bars >= prevLimit) return prev;
@@ -810,7 +796,6 @@ export function BandStudioShell() {
   };
 
   const handleRemoveBar = () => {
-    setIsPresetUntouched(false);
     setSong((prev) => {
       if (prev.bars <= 1) return prev;
       const nextBars = prev.bars - 1;
@@ -845,7 +830,6 @@ export function BandStudioShell() {
     const limit = getMaxBarsForOneMinute(song.bpm, song.timeSignature);
     if (song.bars >= limit) return;
 
-    setIsPresetUntouched(false);
     setSong((prev) => {
       const prevLimit = getMaxBarsForOneMinute(prev.bpm, prev.timeSignature);
       if (prev.bars >= prevLimit) return prev;
@@ -921,10 +905,6 @@ export function BandStudioShell() {
   };
 
   const handleClearTrack = (id: InstrumentId) => {
-    setIsPresetUntouched(false);
-    if (id === 'guzheng' || id === 'dizi') {
-      setStarterHeritageEdited(true);
-    }
     setSong((prev) => ({
       ...prev,
       tracks: {
@@ -945,8 +925,9 @@ export function BandStudioShell() {
     setActiveInstruments([]);
     setHitCounts(createInitialHitCounts());
     setCurrentPresetId(null);
-    setIsPresetUntouched(false);
-    setStarterHeritageEdited(false);
+    presetCompanionsRef.current = null;
+    setExtraInvites(0);
+    setNotesToggledSincePreset(0);
     dismissLockedClue();
     if (!unlockedLocalesRef.current.includes(stageTheme)) {
       setStageTheme('harbour');
@@ -963,13 +944,12 @@ export function BandStudioShell() {
     );
 
     if (!currentlyActive) {
+      setNotesToggledSincePreset((n) => n + 1);
       void bandAudio.previewNote(selectedInstrument, rowIndex, song.scale);
       triggerStageTapAnimation(selectedInstrument);
     }
 
-    setIsPresetUntouched(false);
     if (selectedInstrument === 'guzheng' || selectedInstrument === 'dizi') {
-      setStarterHeritageEdited(true);
     }
 
     setSong((prev) => {
@@ -1052,7 +1032,7 @@ export function BandStudioShell() {
           <button
             type="button"
             onClick={() => setJukeboxOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 to-amber-400 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:opacity-90 cursor-pointer"
+            className={`${pulse(highlightTarget === 'jukebox')}inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 to-amber-400 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:opacity-90 cursor-pointer`}
           >
             <span aria-hidden="true">🎵</span>
             <span>{copy.jukebox}</span>
@@ -1065,7 +1045,7 @@ export function BandStudioShell() {
               markStudioProduced();
             }}
             aria-label={copy.shareBeat}
-            className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-sky-700 hover:bg-sky-100 cursor-pointer"
+            className={`${pulse(highlightTarget === 'share')}inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-sky-700 hover:bg-sky-100 cursor-pointer`}
           >
             <Share2 className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">{copy.shareBeat}</span>
@@ -1074,19 +1054,19 @@ export function BandStudioShell() {
           <button
             type="button"
             onClick={() => setTourOpen(true)}
-            aria-label={`${copy.tour} (${tourProgress.completedIds.length}/${HK_BAND_TOUR_STOPS.length})`}
+            aria-label={`${copy.tourButton} (${tourProgress.completedMissionIds.length}/${TOTAL_MISSIONS})`}
             className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-amber-900 hover:bg-amber-100 cursor-pointer"
           >
             <Trophy className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-            <span className="hidden md:inline">{copy.tour}</span>
-            <span>({tourProgress.completedIds.length}/{HK_BAND_TOUR_STOPS.length})</span>
+            <span className="hidden sm:inline">{copy.tourButton}</span>
+            <span>({tourProgress.completedMissionIds.length}/{TOTAL_MISSIONS})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setSettingsOpen((prev) => !prev)}
             aria-label={copy.settings}
-            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-slate-700 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 cursor-pointer"
+            className={`${pulse(highlightTarget === 'settings')}inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-slate-700 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 cursor-pointer`}
           >
             <Settings className="h-3.5 w-3.5 text-slate-500" />
             <span className="hidden sm:inline">{copy.settings}</span>
@@ -1139,6 +1119,7 @@ export function BandStudioShell() {
         open={shareOpen}
         locale={locale}
         song={song}
+        nickname={bandNickname}
         onClose={() => setShareOpen(false)}
         onCopied={() => {
           showToast(I18N[locale].shareLinkCopied);
@@ -1148,76 +1129,46 @@ export function BandStudioShell() {
       <TourModal
         open={tourOpen}
         locale={locale}
-        completedIds={tourProgress.completedIds}
+        nickname={bandNickname}
+        completedIds={tourProgress.completedMissionIds}
+        activeMissionId={activeMissionId}
         unlockedLocales={unlockedLocales}
         currentStageTheme={stageTheme}
-        enabledCount={enabledCount}
-        activeWithNotesCount={getActiveInstrumentsWithNotesCount(song)}
-        classicSongsPlayedCount={tourProgress.classicSongsPlayed.length}
-        effectiveTotalSteps={effectiveTotalSteps}
         onClose={() => setTourOpen(false)}
-        onTryStop={handleTryTourStop}
+        onStartMission={handleStartMission}
         onVisitStage={(id) => {
           handleTourUnlockedStage(id);
           setTourOpen(false);
         }}
-        onOpenShare={() => {
-          setTourOpen(false);
-          setShareOpen(true);
-          markStudioProduced();
-        }}
       />
-      {(tourToastStop || toast) && (
+      {(celebration || toast) && (
         <div className="pointer-events-none fixed bottom-5 left-1/2 z-[70] flex w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2 flex-col items-center gap-2">
-          {tourToastStop && (
+          {celebration && (
             <div
               role="status"
               aria-live="polite"
               className="pointer-events-auto anim-unlock-toast flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 px-4 py-3 text-white shadow-2xl"
             >
-              <div className="flex min-w-0 items-center gap-2 text-sm font-extrabold">
-                <span className="text-lg shrink-0" aria-hidden="true">
-                  🎉
-                </span>
-                <span className="truncate">
-                  {(() => {
-                    const badgeName =
-                      locale === 'zh'
-                        ? tourToastStop.badgeNameZh
-                        : tourToastStop.badgeNameEn;
-                    const stageDef = tourToastStop.unlocksStage
-                      ? STAGE_LOCALE_BY_ID[tourToastStop.unlocksStage]
-                      : null;
-                    if (stageDef) {
-                      const stageName =
-                        locale === 'zh' ? stageDef.nameZh : stageDef.nameEn;
-                      return `${copy.unlockedPrefix} ${tourToastStop.badgeEmoji} ${badgeName} ${copy.andJoiner} ${stageDef.emoji} ${stageName}${locale === 'zh' ? '！' : '!'}`;
-                    }
-                    return `${copy.unlockedPrefix} ${tourToastStop.badgeEmoji} ${badgeName}${locale === 'zh' ? '！' : '!'}`;
-                  })()}
-                </span>
-              </div>
+              <span className="min-w-0 text-sm font-extrabold leading-snug">
+                {celebration.text}
+              </span>
               <div className="flex shrink-0 items-center gap-1.5">
-                {tourToastStop.unlocksStage ? (
+                {celebration.stageId && (
                   <button
                     type="button"
-                    onClick={() =>
-                      handleTourUnlockedStage(tourToastStop.unlocksStage!)
-                    }
+                    onClick={() => handleTourUnlockedStage(celebration.stageId!)}
                     className="rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-900 shadow-sm transition-transform hover:brightness-105 active:scale-95 cursor-pointer"
                   >
                     {copy.tourNow}
                   </button>
-                ) : (
+                )}
+                {celebration.nextMissionId && (
                   <button
                     type="button"
-                    onClick={() => {
-                      dismissUnlockToast();
-                      setTourOpen(true);
-                    }}
-                    className="rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-900 shadow-sm transition-transform hover:brightness-105 active:scale-95 cursor-pointer"
+                    onClick={() => handleStartMission(celebration.nextMissionId!)}
+                    className="rounded-full bg-gradient-to-r from-rose-400 to-amber-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-900 shadow-sm transition-transform hover:brightness-105 active:scale-95 cursor-pointer"
                   >
-                    {copy.viewTour}
+                    {copy.nextMission}
                   </button>
                 )}
                 <button
@@ -1243,6 +1194,32 @@ export function BandStudioShell() {
         </div>
       )}
 
+      {activeMission && (
+        <LiveCoachBanner
+          locale={locale}
+          mission={activeMission}
+          statuses={missionStatuses}
+          completed={missionDone}
+          hasNextMission={
+            !!getNextMission(activeMission.id, tourProgress.completedMissionIds)
+          }
+          onHearExample={() =>
+            playExampleNotes(activeMission.exampleNotes, activeMission.exampleScale)
+          }
+          onReadAloud={() =>
+            speakText(missionReadAloudText(activeMission, locale), locale)
+          }
+          onNextMission={() => {
+            const next = getNextMission(
+              activeMission.id,
+              tourProgress.completedMissionIds
+            );
+            if (next) handleStartMission(next.id);
+          }}
+          onClose={handleCloseCoach}
+        />
+      )}
+
       {/* Stage with 1.5x Dancing Puppets, Spotlights & Crisp Local .webp Backdrops */}
       <BandStage
         locale={locale}
@@ -1250,8 +1227,8 @@ export function BandStudioShell() {
         stageTheme={stageTheme}
         unlockedLocales={unlockedLocales}
         lockedClueStage={lockedClueStage}
-        classicSongsPlayedCount={tourProgress.classicSongsPlayed.length}
-        effectiveTotalSteps={effectiveTotalSteps}
+        nickname={bandNickname}
+        highlightTarget={highlightTarget}
         selectedInstrument={selectedInstrument}
         activeInstruments={activeInstruments}
         tappedInstrument={tappedInstrument}
@@ -1289,7 +1266,7 @@ export function BandStudioShell() {
                         ? copy.shortNames[inst.id]
                         : `${copy.inviteToStage}: ${copy.shortNames[inst.id]}`
                     }
-                    className={`peer flex w-[72px] sm:w-20 flex-col items-center gap-1 rounded-2xl border-2 px-1.5 py-2 transition-all cursor-pointer active:scale-95 ${
+                    className={`${pulse(highlightTarget === inst.id)}peer flex w-[72px] sm:w-20 flex-col items-center gap-1 rounded-2xl border-2 px-1.5 py-2 transition-all cursor-pointer active:scale-95 ${
                       isEnabled
                         ? isSelected
                           ? 'bg-white shadow-md'
@@ -1364,6 +1341,7 @@ export function BandStudioShell() {
             onToggleCountIn={() => setCountInEnabled((prev) => !prev)}
             onToggleCell={handleToggleCell}
             onChangeTotalSteps={handleChangeTotalSteps}
+            highlightTarget={highlightTarget}
           />
         </div>
       </section>
@@ -1499,32 +1477,19 @@ export function BandStudioShell() {
                               : STAGE_LOCALE_BY_ID[lockedClueStage].nameEn}
                           </span>
                           {(() => {
-                            const clueStop = getTourStopForStage(lockedClueStage);
-                            return clueStop ? (
+                            const clueLevel = getLevelForStage(lockedClueStage);
+                            return clueLevel ? (
                               <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-800">
-                                {locale === 'zh'
-                                  ? clueStop.missionTitleZh
-                                  : clueStop.missionTitleEn}
+                                {clueLevel.emoji}{' '}
+                                {locale === 'zh' ? clueLevel.nameZh : clueLevel.nameEn}{' '}
+                                {getLevelProgress(
+                                  clueLevel.id,
+                                  tourProgress.completedMissionIds
+                                )}
+                                /7
                               </span>
                             ) : null;
                           })()}
-                          {lockedClueStage === 'nightmarket' && (
-                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
-                              {Math.min(enabledCount, 4)}/4 {copy.membersUnit}
-                            </span>
-                          )}
-                          {lockedClueStage === 'tram' && (
-                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
-                              {Math.min(tourProgress.classicSongsPlayed.length, 2)}/2{' '}
-                              {copy.songsUnit}
-                            </span>
-                          )}
-                          {lockedClueStage === 'fireworks' && (
-                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
-                              {Math.min(effectiveTotalSteps, 32)}/32{' '}
-                              {copy.stepsUnit}
-                            </span>
-                          )}
                         </div>
                         <p className="text-xs font-semibold leading-snug text-slate-600">
                           {locale === 'zh'

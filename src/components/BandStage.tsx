@@ -2,7 +2,7 @@ import { Check, Trophy, X } from 'lucide-react';
 import { I18N } from '../data/i18n';
 import { HK_INSTRUMENTS } from '../data/instruments';
 import { HK_STAGE_LOCALES, STAGE_LOCALE_BY_ID } from '../data/locales';
-import { getTourStopForStage } from '../data/tour';
+import { getLevelForStage, type HighlightTarget } from '../data/tour';
 import type {
   BandSong,
   InstrumentDef,
@@ -35,8 +35,6 @@ export interface FullBandStageProps {
   stageTheme: StageThemeId;
   unlockedLocales: StageThemeId[];
   lockedClueStage: StageThemeId | null;
-  classicSongsPlayedCount: number;
-  effectiveTotalSteps: number;
   selectedInstrument: InstrumentId;
   activeInstruments: InstrumentId[];
   tappedInstrument: InstrumentId | null;
@@ -48,6 +46,8 @@ export interface FullBandStageProps {
   onSelectStage: (stageId: StageThemeId) => void;
   onDismissLockedClue: () => void;
   onOpenTour: () => void;
+  nickname: string;
+  highlightTarget?: HighlightTarget;
 }
 
 export type BandStageProps = FullBandStageProps;
@@ -58,8 +58,6 @@ function FullBandStage({
   stageTheme,
   unlockedLocales,
   lockedClueStage,
-  classicSongsPlayedCount,
-  effectiveTotalSteps,
   selectedInstrument,
   activeInstruments,
   tappedInstrument,
@@ -71,6 +69,8 @@ function FullBandStage({
   onSelectStage,
   onDismissLockedClue,
   onOpenTour,
+  nickname,
+  highlightTarget,
 }: FullBandStageProps) {
   const copy = I18N[locale];
   const enabledInstruments = HK_INSTRUMENTS.filter(
@@ -117,24 +117,15 @@ function FullBandStage({
     lockedClueStage !== null && !unlockedLocales.includes(lockedClueStage)
       ? STAGE_LOCALE_BY_ID[lockedClueStage]
       : null;
-  const activeClueStop = activeClueDef
-    ? getTourStopForStage(activeClueDef.id)
+  const activeClueLevel = activeClueDef
+    ? getLevelForStage(activeClueDef.id)
     : undefined;
-
-  const getClueProgressLabel = (id: StageThemeId): string | null => {
-    if (id === 'nightmarket') {
-      return `${Math.min(count, 4)}/4 ${copy.membersUnit}`;
-    }
-    if (id === 'tram') {
-      return `${Math.min(classicSongsPlayedCount, 2)}/2 ${copy.songsUnit}`;
-    }
-    if (id === 'fireworks') {
-      return `${Math.min(effectiveTotalSteps, 32)}/32 ${copy.stepsUnit}`;
-    }
-    return null;
-  };
+  const stageBadge = nickname
+    ? copy.stageOf.replace('{nickname}', nickname)
+    : null;
 
   const renderCharacter = (inst: InstrumentDef, stageIdx: number) => {
+    const isCoachTarget = highlightTarget === inst.id;
     const track = song.tracks[inst.id];
     const isSelected = selectedInstrument === inst.id;
     const isTapped = tappedInstrument === inst.id;
@@ -185,7 +176,7 @@ function FullBandStage({
         onClick={() => onSelectCharacter(inst.id)}
         className={`group relative flex flex-col items-center cursor-pointer transition-transform duration-150 hover:z-30 hover:-translate-y-1 active:scale-95 focus:outline-none ${
           isSelected ? 'z-30' : 'z-10'
-        }`}
+        } ${isCoachTarget ? 'anim-coach-pulse rounded-3xl' : ''}`}
       >
         {/* Soft borderless radial floor glow beneath selected character */}
         {isSelected && (
@@ -284,6 +275,12 @@ function FullBandStage({
 
       {/* Layer 3: Floating HK Locale Stage Switcher + Guest Pass + Unlock Clue Bubble */}
       <div className="pointer-events-none absolute inset-x-3 top-2.5 z-30 flex flex-col items-center gap-1.5">
+        {stageBadge && (
+          <span className="pointer-events-auto inline-flex max-w-full items-center gap-1 truncate rounded-full border border-white/80 bg-white/90 px-3 py-0.5 text-[11px] font-extrabold text-slate-800 shadow-sm backdrop-blur-sm">
+            <span aria-hidden="true">🎸</span>
+            <span className="truncate">{stageBadge}</span>
+          </span>
+        )}
         <div
           role="group"
           aria-label={copy.stageBackdrop}
@@ -384,16 +381,10 @@ function FullBandStage({
                       ? activeClueDef.nameZh
                       : activeClueDef.nameEn}
                   </span>
-                  {activeClueStop && (
+                  {activeClueLevel && (
                     <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-800">
-                      {locale === 'zh'
-                        ? activeClueStop.missionTitleZh
-                        : activeClueStop.missionTitleEn}
-                    </span>
-                  )}
-                  {getClueProgressLabel(activeClueDef.id) && (
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
-                      {getClueProgressLabel(activeClueDef.id)}
+                      {activeClueLevel.emoji}{' '}
+                      {locale === 'zh' ? activeClueLevel.nameZh : activeClueLevel.nameEn}
                     </span>
                   )}
                 </div>

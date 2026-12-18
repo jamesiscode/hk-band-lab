@@ -20,6 +20,26 @@ export interface StudioCopy {
   whoPlayingPlaceholder: string;
   welcomeTitle: string;
   welcomePrivacyNote: string;
+  stageOf: string;
+  passportTitle: string;
+  shareScanNick: string;
+  greatJob: string;
+  missionCompleteToast: string;
+  levelCompleteToast: string;
+  hearExample: string;
+  readAloud: string;
+  readShort: string;
+  guideMe: string;
+  startMission: string;
+  activeMission: string;
+  nextMission: string;
+  stepWord: string;
+  coachLabel: string;
+  tourButton: string;
+  unlocksStagePrefix: string;
+  levelUnlocksClue: string;
+  overallProgress: string;
+  missionsUnit: string;
   starterChipsLabel: string;
   startPlaying: string;
   saveNickname: string;
@@ -113,8 +133,28 @@ export const I18N: Record<Locale, StudioCopy> = {
     shareLinkCopied: '🔗 樂曲連結已複製！快發給同學一起聽！',
     whoPlaying: '今天誰來演奏？',
     whoPlayingPlaceholder: '例如：熊貓樂隊',
-    welcomeTitle: '歡迎來到 HK Band Lab！今天誰來演奏？',
-    welcomePrivacyNote: '選一個好玩的樂隊暱稱——只會安全保存在你的裝置上，用來為 .wav 錄音命名！',
+    welcomeTitle: '歡迎來到 HK Band Lab！幫你的樂隊起個暱稱吧！',
+    welcomePrivacyNote: '起個有趣的樂隊名字 — 只會儲存在這部裝置上！',
+    stageOf: '{nickname} 的舞台',
+    passportTitle: '{nickname} 的香港巡迴護照',
+    shareScanNick: '掃描收聽 {nickname} 的樂曲！',
+    greatJob: '做得好，{nickname}！',
+    missionCompleteToast: '🎉 {nickname}，任務完成：{mission}！',
+    levelCompleteToast: '🏆 {nickname}，你完成了所有{level}任務！獲得{trophy}並解鎖{stage}！',
+    hearExample: '聽範例',
+    readAloud: '朗讀',
+    readShort: '朗讀',
+    guideMe: '帶我做',
+    startMission: '開始任務',
+    activeMission: '進行中',
+    nextMission: '下一個任務 →',
+    stepWord: '步驟',
+    coachLabel: '任務教練',
+    tourButton: '巡迴任務',
+    unlocksStagePrefix: '完成全部 7 個任務可解鎖',
+    levelUnlocksClue: '完成「{level}」全部 7 個任務即可解鎖此舞台！',
+    overallProgress: '總進度',
+    missionsUnit: '個任務',
     starterChipsLabel: '或點擊快速選擇樂隊名稱：',
     startPlaying: '開始演奏！',
     saveNickname: '儲存名稱',
@@ -224,8 +264,28 @@ export const I18N: Record<Locale, StudioCopy> = {
     shareLinkCopied: '🔗 Beat link copied to clipboard! Share it with classmates!',
     whoPlaying: "Who's playing?",
     whoPlayingPlaceholder: 'e.g. Panda Band',
-    welcomeTitle: "Welcome to HK Band Lab! Who's playing today?",
-    welcomePrivacyNote: 'Pick a fun nickname — stays safely on your device for naming your .wav recordings!',
+    welcomeTitle: 'Welcome to HK Band Lab! What should we call your band?',
+    welcomePrivacyNote: 'Pick a fun nickname — just for your band on this device!',
+    stageOf: "{nickname}'s Stage",
+    passportTitle: "{nickname}'s HK Tour Passport",
+    shareScanNick: "Scan to hear {nickname}'s beat!",
+    greatJob: 'Great job, {nickname}!',
+    missionCompleteToast: '🎉 Great job, {nickname}! Mission complete: {mission}!',
+    levelCompleteToast: '🏆 {nickname}, all {level} missions done! You earned the {trophy} and unlocked {stage}!',
+    hearExample: 'Hear Example',
+    readAloud: 'Read Aloud',
+    readShort: 'Read',
+    guideMe: 'Guide Me',
+    startMission: 'Start Mission',
+    activeMission: 'In progress',
+    nextMission: 'Next Mission →',
+    stepWord: 'Step',
+    coachLabel: 'Mission Coach',
+    tourButton: 'Tour',
+    unlocksStagePrefix: 'Finish all 7 missions to unlock',
+    levelUnlocksClue: 'Complete all 7 {level} missions to unlock this stage!',
+    overallProgress: 'Overall progress',
+    missionsUnit: 'missions',
     starterChipsLabel: 'Or tap a quick starter name:',
     startPlaying: 'Start Playing!',
     saveNickname: 'Save Name',

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Minus, Play, Plus, Square } from 'lucide-react';
 import { I18N } from '../data/i18n';
+import type { HighlightTarget } from '../data/tour';
 import type { BandSong, InstrumentDef, Locale } from '../types/band';
 import {
   getEffectiveTotalSteps,
@@ -25,6 +26,7 @@ interface SequencerGridProps {
   onToggleCountIn: () => void;
   onToggleCell: (stepIndex: number, rowIndex: number) => void;
   onChangeTotalSteps: (delta: -4 | 4) => void;
+  highlightTarget?: HighlightTarget;
 }
 
 export function SequencerGrid({
@@ -41,6 +43,7 @@ export function SequencerGrid({
   onToggleCountIn,
   onToggleCell,
   onChangeTotalSteps,
+  highlightTarget,
 }: SequencerGridProps) {
   const copy = I18N[locale];
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -121,7 +124,7 @@ export function SequencerGrid({
             type="button"
             onClick={onTogglePlay}
             aria-label={isPlaying ? copy.stop : copy.play}
-            className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-white shadow-md transition-all hover:scale-105 active:scale-95 sm:h-16 sm:w-16 cursor-pointer ${
+            className={`${highlightTarget === 'play' ? 'anim-coach-pulse ' : ''}flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-white shadow-md transition-all hover:scale-105 active:scale-95 sm:h-16 sm:w-16 cursor-pointer ${
               isPlaying
                 ? 'bg-slate-800 hover:bg-slate-900'
                 : 'bg-sky-500 hover:bg-sky-600'
@@ -140,7 +143,7 @@ export function SequencerGrid({
             aria-pressed={isRecording}
             aria-label={isRecording ? copy.stopRecording : copy.recordAudio}
             title={isRecording ? copy.stopRecording : copy.recordAudio}
-            className={`inline-flex flex-col items-center justify-center gap-0.5 rounded-2xl border px-2.5 py-1.5 text-[11px] font-extrabold leading-tight transition-all cursor-pointer active:scale-95 ${
+            className={`${highlightTarget === 'record' ? 'anim-coach-pulse ' : ''}inline-flex flex-col items-center justify-center gap-0.5 rounded-2xl border px-2.5 py-1.5 text-[11px] font-extrabold leading-tight transition-all cursor-pointer active:scale-95 ${
               isRecording
                 ? 'border-rose-300 bg-rose-50 text-rose-600 animate-pulse'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -357,7 +360,7 @@ export function SequencerGrid({
                 disabled={!canGrowSteps}
                 aria-label={copy.addSteps}
                 title={copy.addSteps}
-                className="flex w-14 sm:w-16 min-h-[84px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-dashed transition-all hover:scale-[1.02] active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+                className={`${highlightTarget === 'stepper' ? 'anim-coach-pulse ' : ''}flex w-14 sm:w-16 min-h-[84px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-dashed transition-all hover:scale-[1.02] active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer`}
                 style={
                   canGrowSteps
                     ? {

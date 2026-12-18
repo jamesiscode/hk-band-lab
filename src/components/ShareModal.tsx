@@ -9,12 +9,14 @@ export function ShareModal({
   open,
   locale,
   song,
+  nickname,
   onClose,
   onCopied,
 }: {
   open: boolean;
   locale: Locale;
   song: BandSong;
+  nickname: string;
   onClose: () => void;
   onCopied: () => void;
 }) {
@@ -58,7 +60,7 @@ export function ShareModal({
         <div className="flex justify-center">
           <canvas ref={canvasRef} className="h-auto max-w-full rounded-2xl border border-slate-200" />
         </div>
-        <p className="mt-2 text-center text-xs font-bold text-slate-500">{copy.shareScanHint}</p>
+        <p className="mt-2 text-center text-xs font-bold text-slate-500">{nickname ? copy.shareScanNick.replace('{nickname}', nickname) : copy.shareScanHint}</p>
         <div className="mt-3 flex items-center gap-2">
           <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600" />
           <button type="button" onClick={() => void handleCopy()} className="inline-flex items-center gap-1 rounded-full bg-sky-500 px-3 py-2 text-xs font-extrabold text-white hover:bg-sky-600 cursor-pointer">

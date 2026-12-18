@@ -562,3 +562,26 @@
   animation: unlock-toast-in 300ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
 }
 
+
+@keyframes coach-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.85);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(251, 191, 36, 0);
+    transform: scale(1.06);
+  }
+}
+
+.anim-coach-pulse {
+  animation: coach-pulse 1.2s ease-in-out infinite;
+  outline: 3px solid #fbbf24;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-coach-pulse {
+    animation: none;
+  }
+}

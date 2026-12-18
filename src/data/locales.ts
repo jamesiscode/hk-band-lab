@@ -38,10 +38,8 @@ export const HK_STAGE_LOCALES: readonly StageLocaleDef[] = [
     unlockedByDefault: false,
     unlockBadgeEn: 'East Meets West',
     unlockBadgeZh: '中西合璧',
-    clueEn:
-      'Tour Stop 2 (East Meets West): Play 1 Chinese + 1 Western instrument with notes, OR invite 4+ bandmates on stage to unlock Temple Street Night Market!',
-    clueZh:
-      '巡迴第 2 站（中西合璧）：讓 1 種中樂器與 1 種西樂器同時奏出音符，或邀請 4 位以上樂手上台，即可解鎖廟街夜市！',
+    clueEn: 'Complete all 7 Easy missions to unlock Temple Street Night Market!',
+    clueZh: '完成全部 7 個「初級」任務，即可解鎖廟街夜市！',
   },
   {
     id: 'tram',
@@ -54,10 +52,8 @@ export const HK_STAGE_LOCALES: readonly StageLocaleDef[] = [
     unlockedByDefault: false,
     unlockBadgeEn: 'Lingnan Heritage',
     unlockBadgeZh: '嶺南傳承',
-    clueEn:
-      'Tour Stop 3 (Lingnan Heritage): Use Pentatonic scale with 5+ notes on Guzheng/Dizi, OR play 2 Cantonese/Chinese classics in Jukebox to unlock Peak Tram!',
-    clueZh:
-      '巡迴第 3 站（嶺南傳承）：使用五聲音階並在古箏或笛子編寫 5 個以上音符，或在音樂庫播放 2 首粵語或中國經典歌曲，即可解鎖山頂電車！',
+    clueEn: 'Complete all 7 Medium missions to unlock Peak Tram!',
+    clueZh: '完成全部 7 個「中級」任務，即可解鎖山頂電車！',
   },
   {
     id: 'fireworks',
@@ -70,10 +66,8 @@ export const HK_STAGE_LOCALES: readonly StageLocaleDef[] = [
     unlockedByDefault: false,
     unlockBadgeEn: 'HK Grand Finale',
     unlockBadgeZh: '香港大合奏終曲',
-    clueEn:
-      'Tour Stop 4 (HK Grand Finale): Expand to 32 steps with 6+ active instruments with notes, OR play "HK Grand Ensemble" in Jukebox to unlock Fireworks Celebration!',
-    clueZh:
-      '巡迴第 4 站（香港大合奏終曲）：擴展至 32 步並讓 6 種以上樂器奏出音符，或在音樂庫播放《香港大合奏》，即可解鎖維港煙花匯演！',
+    clueEn: 'Complete all 7 Hard missions to unlock Fireworks Celebration!',
+    clueZh: '完成全部 7 個「高級」任務，即可解鎖維港煙花匯演！',
   },
 ];
 
