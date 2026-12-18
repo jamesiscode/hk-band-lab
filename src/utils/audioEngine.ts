@@ -65,6 +65,8 @@ export class BandAudioEngine {
   private stepCounter = 0;
 
   private masterVolume: Tone.Volume | null = null;
+  private recorder: Tone.Recorder | null = null;
+  private isRecording = false;
   private channels: Partial<Record<InstrumentId, Tone.Volume>> = {};
   private melodicSynths: Partial<Record<MelodicInstrumentId, Tone.PolySynth>> =
     {};
@@ -81,6 +83,10 @@ export class BandAudioEngine {
     const master = new Tone.Volume(volumePercentToDb(85)).connect(limiter);
     this.masterVolume = master;
     this.disposables.push(limiter, master);
+    const masterRecorder = new Tone.Recorder();
+    master.connect(masterRecorder);
+    this.recorder = masterRecorder;
+    this.disposables.push(masterRecorder);
 
     const countInFilter = new Tone.Filter(1850, 'bandpass', -12);
     countInFilter.Q.value = 3.2;
@@ -515,7 +521,7 @@ export class BandAudioEngine {
     }
   }
 
-  private triggerInstrumentStep(
+  public triggerInstrumentStep(
     instrumentId: InstrumentId,
     rows: number[],
     scale: ScaleId,
@@ -708,6 +714,27 @@ export class BandAudioEngine {
     }
   }
 
+  public async startRecording(): Promise<void> {
+    this.ensureInitialized();
+    if (!this.recorder || this.isRecording) return;
+    await this.recorder.start();
+    this.isRecording = true;
+  }
+
+  public async stopRecording(): Promise<Blob | null> {
+    if (!this.recorder || !this.isRecording) return null;
+    this.isRecording = false;
+    try {
+      return await this.recorder.stop();
+    } catch {
+      return null;
+    }
+  }
+
+  public isCurrentlyRecording(): boolean {
+    return this.isRecording;
+  }
+
   public dispose(): void {
     this.stop();
     for (const node of this.disposables) {
@@ -719,6 +746,8 @@ export class BandAudioEngine {
     this.percussion = null;
     this.countInWoodblock = null;
     this.masterVolume = null;
+    this.recorder = null;
+    this.isRecording = false;
     this.initialized = false;
   }
 }

@@ -20,6 +20,8 @@ interface SequencerGridProps {
   countInEnabled: boolean;
   countInBeat: number | null;
   onTogglePlay: () => void;
+  isRecording: boolean;
+  onToggleRecord: () => void;
   onToggleCountIn: () => void;
   onToggleCell: (stepIndex: number, rowIndex: number) => void;
   onChangeTotalSteps: (delta: -4 | 4) => void;
@@ -34,6 +36,8 @@ export function SequencerGrid({
   countInEnabled,
   countInBeat,
   onTogglePlay,
+  isRecording,
+  onToggleRecord,
   onToggleCountIn,
   onToggleCell,
   onChangeTotalSteps,
@@ -128,6 +132,24 @@ export function SequencerGrid({
             ) : (
               <Play className="ml-0.5 h-6 w-6 fill-current sm:h-7 sm:w-7" />
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleRecord}
+            aria-pressed={isRecording}
+            aria-label={isRecording ? copy.stopRecording : copy.recordAudio}
+            title={isRecording ? copy.stopRecording : copy.recordAudio}
+            className={`inline-flex flex-col items-center justify-center gap-0.5 rounded-2xl border px-2.5 py-1.5 text-[11px] font-extrabold leading-tight transition-all cursor-pointer active:scale-95 ${
+              isRecording
+                ? 'border-rose-300 bg-rose-50 text-rose-600 animate-pulse'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <span className="flex items-center gap-1">
+              <span aria-hidden="true" className="h-3 w-3 rounded-full bg-rose-500 shadow-[0_0_0_2px_rgba(244,63,94,0.25)]" />
+              {isRecording ? copy.recordingInProgress : copy.recordAudio}
+            </span>
           </button>
 
           <button

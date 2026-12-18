@@ -10,6 +10,13 @@ export interface StudioCopy {
   appSubtitle: string;
   langToggle: string;
   play: string;
+  recordAudio: string;
+  stopRecording: string;
+  recordingInProgress: string;
+  audioDownloaded: string;
+  shareBeat: string;
+  shareLinkCopied: string;
+  liveJamHint: string;
   stop: string;
   settings: string;
   band: string;
@@ -73,6 +80,13 @@ export const I18N: Record<Locale, StudioCopy> = {
     appSubtitle: '中西合璧校園樂隊與節奏工作室',
     langToggle: 'EN',
     play: '播放',
+    recordAudio: '錄音',
+    stopRecording: '停止錄音',
+    recordingInProgress: '錄音中...',
+    audioDownloaded: '🎧 樂曲音訊已成功下載！',
+    shareBeat: '分享',
+    shareLinkCopied: '🔗 樂曲連結已複製！快發給同學一起聽！',
+    liveJamHint: '提示：點擊角色或按 1-9 鍵即時合奏！',
     stop: '停止',
     settings: '設定',
     band: '樂隊',
@@ -152,6 +166,13 @@ export const I18N: Record<Locale, StudioCopy> = {
     appSubtitle: 'Bilingual Classroom & Chinese Fusion Rhythm Studio',
     langToggle: '繁體中文',
     play: 'Play',
+    recordAudio: 'Record Audio',
+    stopRecording: 'Stop Recording',
+    recordingInProgress: 'Recording...',
+    audioDownloaded: '🎧 Beat audio downloaded!',
+    shareBeat: 'Share',
+    shareLinkCopied: '🔗 Beat link copied to clipboard! Share it with classmates!',
+    liveJamHint: 'Tip: Tap characters or press 1-9 to jam along!',
     stop: 'Stop',
     settings: 'Settings',
     band: 'Band',

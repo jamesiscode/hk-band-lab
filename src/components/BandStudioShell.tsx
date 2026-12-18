@@ -7,6 +7,7 @@ import {
   Music2,
   Plus,
   RotateCcw,
+  Share2,
   Settings,
   Trash2,
   Volume2,
@@ -14,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { I18N } from '../data/i18n';
+import { encodeSongToUrl, decodeSongFromUrl } from '../utils/shareLink';
 import {
   createStarterSong,
   HK_INSTRUMENTS,
@@ -70,7 +72,15 @@ function createInitialHitCounts(): Record<InstrumentId, number> {
 }
 
 export function BandStudioShell() {
-  const [locale, setLocale] = useState<Locale>('zh');
+  const [locale, setLocale] = useState<Locale>(() => {
+    try {
+      const saved = localStorage.getItem('hk_band_lab_locale');
+      return saved === 'zh' || saved === 'en' ? saved : 'en';
+    } catch {
+      return 'en';
+    }
+  });
+  const [isRecording, setIsRecording] = useState(false);
   const [stageTheme, setStageTheme] = useState<StageThemeId>('harbour');
   const [unlockedLocales, setUnlockedLocales] = useState<StageThemeId[]>(() =>
     loadUnlockedLocales()
@@ -412,8 +422,86 @@ export function BandStudioShell() {
     }, 320);
   }, []);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('hk_band_lab_locale', locale);
+    } catch {
+      /* ignore */
+    }
+  }, [locale]);
+
+  useEffect(() => {
+    const shared = decodeSongFromUrl(window.location.search);
+    if (!shared || !shared.tracks) return;
+    const base = createStarterSong();
+    const tracks = { ...base.tracks };
+    for (const id of Object.keys(tracks) as InstrumentId[]) {
+      const t = shared.tracks[id];
+      tracks[id] = t ? { ...tracks[id], ...t } : { ...tracks[id], enabled: false, pattern: {} };
+    }
+    const timeSignature = shared.timeSignature ?? base.timeSignature;
+    const totalSteps = shared.totalSteps ?? base.totalSteps;
+    const stepsPerBar = TIME_SIGNATURES[timeSignature].stepsPerBar;
+    const firstEnabled = HK_INSTRUMENTS.map((i) => i.id).find((id) => tracks[id].enabled);
+    setSong({
+      ...base,
+      bpm: shared.bpm ?? base.bpm,
+      timeSignature,
+      scale: shared.scale ?? base.scale,
+      totalSteps,
+      bars: Math.max(1, Math.ceil((totalSteps ?? stepsPerBar) / stepsPerBar)),
+      tracks,
+    });
+    if (firstEnabled) setSelectedInstrument(firstEnabled);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const finishRecording = useCallback(async () => {
+    const blob = await bandAudio.stopRecording();
+    setIsRecording(false);
+    if (!blob || blob.size === 0) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `hk-band-lab-beat-${Date.now()}.webm`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    showToast(`${I18N.en.audioDownloaded} / ${I18N.zh.audioDownloaded}`);
+  }, [showToast]);
+
+  const handleToggleRecord = async () => {
+    if (isRecording) {
+      await finishRecording();
+      return;
+    }
+    await bandAudio.unlockAudio();
+    await bandAudio.startRecording();
+    setIsRecording(true);
+    if (!isPlaying) await startBandPlayback(countInEnabled);
+  };
+
+  const handleShare = async () => {
+    const url = encodeSongToUrl(song);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      /* clipboard may be unavailable */
+    }
+    showToast(`${I18N.en.shareLinkCopied} / ${I18N.zh.shareLinkCopied}`);
+  };
+
+  const liveStrike = (id: InstrumentId) => {
+    const def = INSTRUMENT_BY_ID[id];
+    const previewRow = def.isPercussion ? 0 : 2;
+    triggerStageTapAnimation(id);
+    bandAudio.triggerInstrumentStep(id, [previewRow], song.scale);
+  };
+
   const handleTogglePlay = async () => {
     if (isPlaying) {
+      if (isRecording) await finishRecording();
       bandAudio.stop();
       setIsPlaying(false);
       setCountInBeat(null);
@@ -427,6 +515,10 @@ export function BandStudioShell() {
 
   const handleSelectCharacter = (id: InstrumentId) => {
     setSelectedInstrument(id);
+    if (isPlaying) {
+      liveStrike(id);
+      return;
+    }
     triggerStageTapAnimation(id);
     const def = INSTRUMENT_BY_ID[id];
     const previewRow = def.isPercussion ? 0 : 2;
@@ -767,6 +859,39 @@ export function BandStudioShell() {
     }
   };
 
+  const hotkeyRef = useRef<() => (e: KeyboardEvent) => void>(() => () => {});
+  hotkeyRef.current = () => (e: KeyboardEvent) => {
+    const el = e.target as HTMLElement | null;
+    if (
+      el &&
+      (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
+    ) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Space') {
+      if (el && el.tagName === 'BUTTON') el.blur();
+      e.preventDefault();
+      if (!e.repeat) void handleTogglePlay();
+      return;
+    }
+    if (/^[1-9]$/.test(e.key) && !e.repeat) {
+      const enabled = HK_INSTRUMENTS.map((i) => i.id).filter((id) => song.tracks[id].enabled);
+      const id = enabled[Number(e.key) - 1];
+      if (id) {
+        setSelectedInstrument(id);
+        if (isPlaying) liveStrike(id);
+        else {
+          triggerStageTapAnimation(id);
+          void bandAudio.previewNote(id, INSTRUMENT_BY_ID[id].isPercussion ? 0 : 2, song.scale);
+        }
+      }
+    }
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => hotkeyRef.current()(e);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   return (
     <div className="flex min-h-dvh flex-col bg-[#fdfcf8] text-slate-800">
       {/* Kid-First Slim Header: Title + Jukebox + Badges + Settings + Locale */}
@@ -788,6 +913,16 @@ export function BandStudioShell() {
           >
             <span aria-hidden="true">🎵</span>
             <span>{copy.jukebox}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleShare()}
+            aria-label={copy.shareBeat}
+            className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-sky-700 hover:bg-sky-100 cursor-pointer"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{copy.shareBeat} / {I18N[locale === 'zh' ? 'en' : 'zh'].shareBeat}</span>
           </button>
 
           <button
@@ -1003,6 +1138,10 @@ export function BandStudioShell() {
             })}
           </div>
 
+          <p className="text-center text-[11px] font-bold text-slate-400">
+            {copy.liveJamHint}
+          </p>
+
           {/* Flat Circular-Dot Rhythm Grid */}
           <SequencerGrid
             locale={locale}
@@ -1013,6 +1152,8 @@ export function BandStudioShell() {
             countInEnabled={countInEnabled}
             countInBeat={countInBeat}
             onTogglePlay={() => void handleTogglePlay()}
+            isRecording={isRecording}
+            onToggleRecord={() => void handleToggleRecord()}
             onToggleCountIn={() => setCountInEnabled((prev) => !prev)}
             onToggleCell={handleToggleCell}
             onChangeTotalSteps={handleChangeTotalSteps}

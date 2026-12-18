@@ -120,6 +120,7 @@ function createToneMock() {
   const ToneMock = {
     Limiter: makeFactory('Limiter'),
     Volume: makeFactory('Volume'),
+    Recorder: makeFactory('Recorder'),
     Filter: makeFactory('Filter'),
     Vibrato: makeFactory('Vibrato'),
     Freeverb: makeFactory('Freeverb'),
