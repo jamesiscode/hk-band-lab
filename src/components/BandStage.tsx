@@ -1,7 +1,8 @@
-import { Check, X } from 'lucide-react';
+import { Check, Trophy, X } from 'lucide-react';
 import { I18N } from '../data/i18n';
 import { HK_INSTRUMENTS } from '../data/instruments';
 import { HK_STAGE_LOCALES, STAGE_LOCALE_BY_ID } from '../data/locales';
+import { getTourStopForStage } from '../data/tour';
 import type {
   BandSong,
   InstrumentDef,
@@ -46,6 +47,7 @@ export interface FullBandStageProps {
   onSelectCharacter: (instrumentId: InstrumentId) => void;
   onSelectStage: (stageId: StageThemeId) => void;
   onDismissLockedClue: () => void;
+  onOpenTour: () => void;
 }
 
 export type BandStageProps = FullBandStageProps;
@@ -68,6 +70,7 @@ function FullBandStage({
   onSelectCharacter,
   onSelectStage,
   onDismissLockedClue,
+  onOpenTour,
 }: FullBandStageProps) {
   const copy = I18N[locale];
   const enabledInstruments = HK_INSTRUMENTS.filter(
@@ -114,6 +117,9 @@ function FullBandStage({
     lockedClueStage !== null && !unlockedLocales.includes(lockedClueStage)
       ? STAGE_LOCALE_BY_ID[lockedClueStage]
       : null;
+  const activeClueStop = activeClueDef
+    ? getTourStopForStage(activeClueDef.id)
+    : undefined;
 
   const getClueProgressLabel = (id: StageThemeId): string | null => {
     if (id === 'nightmarket') {
@@ -181,24 +187,23 @@ function FullBandStage({
           isSelected ? 'z-30' : 'z-10'
         }`}
       >
+        {/* Soft borderless radial floor glow beneath selected character */}
+        {isSelected && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-6 h-6 w-28 sm:w-36 rounded-full blur-[4px] opacity-75 transition-all duration-200"
+            style={{
+              background: `radial-gradient(ellipse at center, ${inst.color}55 0%, ${inst.color}24 55%, transparent 100%)`,
+              boxShadow: `0 0 20px ${inst.color}44`,
+            }}
+          />
+        )}
+
         {/* Soft grounded floor shadow beneath every character's feet */}
         <span
           aria-hidden="true"
           className="pointer-events-none absolute bottom-7 h-3.5 w-24 sm:w-32 rounded-full bg-amber-950/20 blur-[3px]"
         />
-
-        {/* Glowing floor spotlight ring beneath selected character */}
-        {isSelected && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-6 h-7 w-32 sm:w-40 rounded-full border-2 transition-all duration-200"
-            style={{
-              borderColor: `${inst.color}cc`,
-              background: `radial-gradient(ellipse at center, ${inst.color}42 0%, ${inst.color}1a 62%, transparent 100%)`,
-              boxShadow: `0 0 22px ${inst.color}66, inset 0 0 10px ${inst.color}33`,
-            }}
-          />
-        )}
 
         <div
           className={`relative z-10 ${
@@ -379,6 +384,13 @@ function FullBandStage({
                       ? activeClueDef.nameZh
                       : activeClueDef.nameEn}
                   </span>
+                  {activeClueStop && (
+                    <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-800">
+                      {locale === 'zh'
+                        ? activeClueStop.missionTitleZh
+                        : activeClueStop.missionTitleEn}
+                    </span>
+                  )}
                   {getClueProgressLabel(activeClueDef.id) && (
                     <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
                       {getClueProgressLabel(activeClueDef.id)}
@@ -395,6 +407,17 @@ function FullBandStage({
                     🎫 {copy.guestPassHint}
                   </p>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDismissLockedClue();
+                    onOpenTour();
+                  }}
+                  className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 px-3 py-1 text-[11px] font-extrabold text-slate-900 shadow-xs transition-transform hover:brightness-105 active:scale-95 cursor-pointer"
+                >
+                  <Trophy className="h-3 w-3" aria-hidden="true" />
+                  <span>{copy.openTour}</span>
+                </button>
               </div>
               <button
                 type="button"

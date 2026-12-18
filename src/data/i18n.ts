@@ -16,9 +16,30 @@ export interface StudioCopy {
   audioDownloaded: string;
   shareBeat: string;
   shareLinkCopied: string;
-  missions: string;
   whoPlaying: string;
   whoPlayingPlaceholder: string;
+  welcomeTitle: string;
+  welcomePrivacyNote: string;
+  starterChipsLabel: string;
+  startPlaying: string;
+  saveNickname: string;
+  editNickname: string;
+  bandNicknameLabel: string;
+  tour: string;
+  tourTitle: string;
+  tourSubtitle: string;
+  openTour: string;
+  viewTour: string;
+  tryMission: string;
+  visitStage: string;
+  onStageNow: string;
+  completedLabel: string;
+  openDay1: string;
+  bonusMastery: string;
+  unlockedPrefix: string;
+  andJoiner: string;
+  shareNow: string;
+  instrumentsUnit: string;
   copyLink: string;
   shareTitle: string;
   shareScanHint: string;
@@ -52,7 +73,6 @@ export interface StudioCopy {
   membersUnit: string;
   songsUnit: string;
   jukebox: string;
-  badges: string;
   inviteToStage: string;
   removeFromStage: string;
   countIn: string;
@@ -91,9 +111,30 @@ export const I18N: Record<Locale, StudioCopy> = {
     audioDownloaded: '🎧 樂曲音訊已成功下載！',
     shareBeat: '分享',
     shareLinkCopied: '🔗 樂曲連結已複製！快發給同學一起聽！',
-    missions: '任務',
-    whoPlaying: '今天誰來彈？',
+    whoPlaying: '今天誰來演奏？',
     whoPlayingPlaceholder: '例如：熊貓樂隊',
+    welcomeTitle: '歡迎來到 HK Band Lab！今天誰來演奏？',
+    welcomePrivacyNote: '選一個好玩的樂隊暱稱——只會安全保存在你的裝置上，用來為 .wav 錄音命名！',
+    starterChipsLabel: '或點擊快速選擇樂隊名稱：',
+    startPlaying: '開始演奏！',
+    saveNickname: '儲存名稱',
+    editNickname: '更改樂隊名稱',
+    bandNicknameLabel: '樂隊暱稱',
+    tour: '巡迴任務',
+    tourTitle: '香港小樂隊巡迴任務',
+    tourSubtitle: '完成任務贏取徽章，解鎖香港經典舞台背景！',
+    openTour: '開啟巡迴任務',
+    viewTour: '查看巡迴',
+    tryMission: '開始任務',
+    visitStage: '前往舞台',
+    onStageNow: '目前舞台',
+    completedLabel: '已完成',
+    openDay1: '首日開放',
+    bonusMastery: '進階大師',
+    unlockedPrefix: '解鎖',
+    andJoiner: '及',
+    shareNow: '分享二維碼',
+    instrumentsUnit: '種樂器',
     copyLink: '複製連結',
     shareTitle: '分享你的節奏',
     shareScanHint: '用 iPad 或手機相機掃描二維碼即可收聽！',
@@ -130,7 +171,6 @@ export const I18N: Record<Locale, StudioCopy> = {
     membersUnit: '位樂手',
     songsUnit: '首歌',
     jukebox: '音樂庫',
-    badges: '徽章',
     inviteToStage: '邀請上台',
     removeFromStage: '暫離舞台',
     countIn: '預備拍',
@@ -182,9 +222,30 @@ export const I18N: Record<Locale, StudioCopy> = {
     audioDownloaded: '🎧 Beat audio downloaded!',
     shareBeat: 'Share',
     shareLinkCopied: '🔗 Beat link copied to clipboard! Share it with classmates!',
-    missions: 'Missions',
     whoPlaying: "Who's playing?",
     whoPlayingPlaceholder: 'e.g. Panda Band',
+    welcomeTitle: "Welcome to HK Band Lab! Who's playing today?",
+    welcomePrivacyNote: 'Pick a fun nickname — stays safely on your device for naming your .wav recordings!',
+    starterChipsLabel: 'Or tap a quick starter name:',
+    startPlaying: 'Start Playing!',
+    saveNickname: 'Save Name',
+    editNickname: 'Edit band nickname',
+    bandNicknameLabel: 'Band Nickname',
+    tour: 'Tour',
+    tourTitle: 'HK Band Tour',
+    tourSubtitle: 'Complete missions to earn badges and unlock iconic Hong Kong stages!',
+    openTour: 'Open HK Band Tour',
+    viewTour: 'View Tour',
+    tryMission: 'Try Mission',
+    visitStage: 'Visit Stage',
+    onStageNow: 'On Stage',
+    completedLabel: 'Completed',
+    openDay1: 'Open Day 1',
+    bonusMastery: 'Bonus Mastery',
+    unlockedPrefix: 'Unlocked',
+    andJoiner: '&',
+    shareNow: 'Share Beat QR',
+    instrumentsUnit: 'instruments',
     copyLink: 'Copy Link',
     shareTitle: 'Share your beat',
     shareScanHint: 'Scan with an iPad or phone camera to listen!',
@@ -222,7 +283,6 @@ export const I18N: Record<Locale, StudioCopy> = {
     membersUnit: 'members',
     songsUnit: 'songs',
     jukebox: 'Jukebox',
-    badges: 'Badges',
     inviteToStage: 'Invite to stage',
     removeFromStage: 'Send off stage',
     countIn: 'Count',

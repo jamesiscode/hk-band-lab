@@ -5,12 +5,13 @@ import {
   CopyPlus,
   Minus,
   Music2,
+  Pencil,
   Plus,
   RotateCcw,
-  Share2,
-  Target,
   Settings,
+  Share2,
   Trash2,
+  Trophy,
   Volume2,
   VolumeX,
   X,
@@ -24,10 +25,6 @@ import {
 } from '../data/instruments';
 import {
   HK_STAGE_LOCALES,
-  loadClassicSongsPlayed,
-  loadUnlockedLocales,
-  saveClassicSongsPlayed,
-  saveUnlockedLocales,
   STAGE_LOCALE_BY_ID,
 } from '../data/locales';
 import type {
@@ -50,12 +47,22 @@ import {
   TIME_SIGNATURE_LIST,
 } from '../utils/musicMath';
 import { JukeboxDrawer } from './JukeboxDrawer';
-import { BadgesModal } from './BadgesModal';
 import { ShareModal } from './ShareModal';
-import { MissionsModal } from './MissionsModal';
-import { MISSIONS, loadCompletedMissions, saveCompletedMissions } from '../data/missions';
+import { TourModal } from './TourModal';
+import { WelcomeNicknameModal } from './WelcomeNicknameModal';
+import {
+  evaluateTourStops,
+  getActiveInstrumentsWithNotesCount,
+  getTourStopById,
+  getTourStopForStage,
+  HK_BAND_TOUR_STOPS,
+  loadSyncedTourState,
+  saveSyncedTourState,
+  type TourProgressState,
+  type TourStopDef,
+  type TourStopId,
+} from '../data/tour';
 import { buildTrackPatterns, type MusicPreset } from '../data/demoSongs';
-import { recordBadgeEvent, type BadgeDef } from '../data/badges';
 import { BandCharacterSvg } from './BandCharacterSvg';
 import { BandStage } from './BandStage';
 import { SequencerGrid } from './SequencerGrid';
@@ -75,6 +82,8 @@ function createInitialHitCounts(): Record<InstrumentId, number> {
   };
 }
 
+const NICKNAME_STORAGE_KEY = 'hk_band_lab_nickname';
+
 export function BandStudioShell() {
   const [locale, setLocale] = useState<Locale>(() => {
     try {
@@ -86,20 +95,23 @@ export function BandStudioShell() {
   });
   const [isRecording, setIsRecording] = useState(false);
   const [stageTheme, setStageTheme] = useState<StageThemeId>('harbour');
-  const [unlockedLocales, setUnlockedLocales] = useState<StageThemeId[]>(() =>
-    loadUnlockedLocales()
+  const [initialSynced] = useState(() => loadSyncedTourState());
+  const [tourProgress, setTourProgress] = useState<TourProgressState>(
+    initialSynced.tour
   );
-  const unlockedLocalesRef = useRef<StageThemeId[]>(unlockedLocales);
-  const [classicSongsPlayed, setClassicSongsPlayed] = useState<string[]>(() =>
-    loadClassicSongsPlayed()
+  const tourProgressRef = useRef<TourProgressState>(initialSynced.tour);
+  const [unlockedLocales, setUnlockedLocales] = useState<StageThemeId[]>(
+    initialSynced.unlockedLocales
   );
-  const classicSongsPlayedRef = useRef<string[]>(classicSongsPlayed);
+  const unlockedLocalesRef = useRef<StageThemeId[]>(
+    initialSynced.unlockedLocales
+  );
   const [lockedClueStage, setLockedClueStage] = useState<StageThemeId | null>(
     null
   );
-  const [unlockToastStage, setUnlockToastStage] = useState<StageThemeId | null>(
-    null
-  );
+  const [tourToastStop, setTourToastStop] = useState<TourStopDef | null>(null);
+  const [isPresetUntouched, setIsPresetUntouched] = useState(false);
+  const [starterHeritageEdited, setStarterHeritageEdited] = useState(false);
   const [song, setSong] = useState<BandSong>(() => createStarterSong());
   const [selectedInstrument, setSelectedInstrument] =
     useState<InstrumentId>('chinese_drum');
@@ -120,19 +132,18 @@ export function BandStudioShell() {
 
   const songRef = useRef<BandSong>(song);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
-  const [badgesOpen, setBadgesOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
-  const [missionsOpen, setMissionsOpen] = useState(false);
-  const [completedMissions, setCompletedMissions] = useState<string[]>(() =>
-    loadCompletedMissions()
-  );
+  const [tourOpen, setTourOpen] = useState(false);
   const [bandNickname, setBandNickname] = useState<string>(() => {
     try {
-      return localStorage.getItem('hk_band_lab_nickname') ?? '';
+      return (localStorage.getItem(NICKNAME_STORAGE_KEY) ?? '').trim();
     } catch {
       return '';
     }
   });
+  const [nicknameModalOpen, setNicknameModalOpen] = useState<boolean>(
+    () => bandNickname.trim().length === 0
+  );
   const [currentPresetId, setCurrentPresetId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -170,29 +181,98 @@ export function BandStudioShell() {
       window.clearTimeout(unlockToastTimerRef.current);
       unlockToastTimerRef.current = null;
     }
-    setUnlockToastStage(null);
+    setTourToastStop(null);
   }, []);
 
-  const unlockLocale = useCallback((id: StageThemeId): boolean => {
-    if (unlockedLocalesRef.current.includes(id)) return false;
+  const commitTourUpdate = useCallback(
+    (
+      baseTour: TourProgressState,
+      candidateStopIds: TourStopId[],
+      preferredStage?: StageThemeId
+    ) => {
+      const existingCompleted = new Set<TourStopId>(baseTour.completedIds);
+      const freshStops = candidateStopIds
+        .filter((id) => !existingCompleted.has(id))
+        .map((id) => getTourStopById(id));
 
-    const next: StageThemeId[] = [...unlockedLocalesRef.current, id];
-    unlockedLocalesRef.current = next;
-    setUnlockedLocales(next);
-    saveUnlockedLocales(next);
-    setLockedClueStage((prev) => (prev === id ? null : prev));
+      const mergedCompleted = Array.from(
+        new Set<TourStopId>([...baseTour.completedIds, ...candidateStopIds])
+      );
+      const mergedLocalesInput = [...unlockedLocalesRef.current];
+      for (const stop of freshStops) {
+        if (
+          stop.unlocksStage &&
+          !mergedLocalesInput.includes(stop.unlocksStage)
+        ) {
+          mergedLocalesInput.push(stop.unlocksStage);
+        }
+      }
 
-    setUnlockToastStage(id);
-    if (unlockToastTimerRef.current !== null) {
-      window.clearTimeout(unlockToastTimerRef.current);
+      const finalTour: TourProgressState = {
+        ...baseTour,
+        completedIds: mergedCompleted,
+      };
+
+      const normalizedLocales = saveSyncedTourState(
+        finalTour,
+        mergedLocalesInput
+      );
+      const syncedCompleted = Array.from(
+        new Set<TourStopId>([
+          ...finalTour.completedIds,
+          ...HK_BAND_TOUR_STOPS.filter(
+            (s) => s.unlocksStage && normalizedLocales.includes(s.unlocksStage)
+          ).map((s) => s.id),
+        ])
+      );
+      const syncedTour: TourProgressState = {
+        ...finalTour,
+        completedIds: syncedCompleted,
+      };
+
+      tourProgressRef.current = syncedTour;
+      setTourProgress(syncedTour);
+      unlockedLocalesRef.current = normalizedLocales;
+      setUnlockedLocales(normalizedLocales);
+
+      if (freshStops.length > 0) {
+        setLockedClueStage((prev) =>
+          prev && normalizedLocales.includes(prev) ? null : prev
+        );
+
+        const primary =
+          (preferredStage
+            ? freshStops.find((s) => s.unlocksStage === preferredStage)
+            : undefined) ??
+          freshStops.find((s) => s.unlocksStage !== undefined) ??
+          freshStops[0];
+
+        setTourToastStop(primary);
+        if (unlockToastTimerRef.current !== null) {
+          window.clearTimeout(unlockToastTimerRef.current);
+        }
+        unlockToastTimerRef.current = window.setTimeout(() => {
+          setTourToastStop(null);
+          unlockToastTimerRef.current = null;
+        }, 7500);
+      }
+    },
+    []
+  );
+
+  const markStudioProduced = useCallback(() => {
+    if (
+      tourProgressRef.current.studioProduced &&
+      tourProgressRef.current.completedIds.includes('stop_producer')
+    ) {
+      return;
     }
-    unlockToastTimerRef.current = window.setTimeout(() => {
-      setUnlockToastStage(null);
-      unlockToastTimerRef.current = null;
-    }, 7500);
-
-    return true;
-  }, []);
+    const nextTour: TourProgressState = {
+      ...tourProgressRef.current,
+      studioProduced: true,
+    };
+    commitTourUpdate(nextTour, ['stop_producer']);
+  }, [commitTourUpdate]);
 
   const handleSelectStage = useCallback(
     (id: StageThemeId) => {
@@ -215,33 +295,6 @@ export function BandStudioShell() {
     },
     [dismissUnlockToast, dismissLockedClue]
   );
-
-  const announceBadges = useCallback(
-    (fresh: BadgeDef[]) => {
-      if (fresh.length === 0) return;
-      const b = fresh[0];
-      showToast(
-        `🏆 ${locale === 'zh' ? '解鎖徽章' : 'Badge unlocked'}: ${b.emoji} ${locale === 'zh' ? b.title.zh : b.title.en}`
-      );
-    },
-    [locale, showToast]
-  );
-
-  useEffect(() => {
-    if (unlockedLocales.includes(stageTheme)) {
-      announceBadges(recordBadgeEvent({ type: 'stage', value: stageTheme }));
-    }
-  }, [stageTheme, unlockedLocales, announceBadges]);
-
-  useEffect(() => {
-    announceBadges(recordBadgeEvent({ type: 'bpm', value: song.bpm }));
-  }, [song.bpm, announceBadges]);
-
-  useEffect(() => {
-    if (isPlaying && countInBeat === null) {
-      announceBadges(recordBadgeEvent({ type: 'play' }));
-    }
-  }, [isPlaying, countInBeat, announceBadges]);
 
   const startBandPlayback = useCallback(async (withCountIn: boolean) => {
     setIsPlaying(true);
@@ -276,32 +329,42 @@ export function BandStudioShell() {
     setActiveInstruments([]);
     setHitCounts(createInitialHitCounts());
     setCurrentPresetId(p.id);
+    setIsPresetUntouched(true);
+    setStarterHeritageEdited(false);
     dismissLockedClue();
     setStageTheme(p.recommendedStage);
     setJukeboxOpen(false);
 
+    const prevTour = tourProgressRef.current;
+    let nextClassics = prevTour.classicSongsPlayed;
     if (
       p.type === 'classic' &&
-      (p.category === 'cantonese' || p.category === 'chinese')
+      (p.category === 'cantonese' || p.category === 'chinese') &&
+      !nextClassics.includes(p.id)
     ) {
-      if (!classicSongsPlayedRef.current.includes(p.id)) {
-        const nextPlayed = [...classicSongsPlayedRef.current, p.id];
-        classicSongsPlayedRef.current = nextPlayed;
-        setClassicSongsPlayed(nextPlayed);
-        saveClassicSongsPlayed(nextPlayed);
-        if (nextPlayed.length >= 2) {
-          unlockLocale('tram');
-        }
-      } else if (
-        classicSongsPlayedRef.current.length >= 2 &&
-        !unlockedLocalesRef.current.includes('tram')
-      ) {
-        unlockLocale('tram');
-      }
+      nextClassics = [...nextClassics, p.id];
+    }
+    const nextGrand = prevTour.playedGrandEnsemble || p.id === 'lab_grand';
+    const nextTour: TourProgressState = {
+      ...prevTour,
+      classicSongsPlayed: nextClassics,
+      playedGrandEnsemble: nextGrand,
+    };
+
+    const candidateStops: TourStopId[] = [];
+    if (nextClassics.length >= 2) {
+      candidateStops.push('stop_tram');
+    }
+    if (nextGrand) {
+      candidateStops.push('stop_fireworks');
     }
 
-    if (p.id === 'lab_grand') {
-      unlockLocale('fireworks');
+    if (
+      nextClassics !== prevTour.classicSongsPlayed ||
+      nextGrand !== prevTour.playedGrandEnsemble ||
+      candidateStops.some((id) => !prevTour.completedIds.includes(id))
+    ) {
+      commitTourUpdate(nextTour, candidateStops, p.recommendedStage);
     }
 
     const presetTotalSteps = 32;
@@ -353,13 +416,6 @@ export function BandStudioShell() {
     songRef.current = nextSong;
     setSong(nextSong);
 
-    announceBadges(
-      recordBadgeEvent({
-        type: 'preset',
-        presetType: p.type,
-        category: p.category,
-      })
-    );
     showToast(
       `🎶 ${locale === 'zh' ? '正在播放' : 'Now Playing'}: 《${locale === 'zh' ? p.title.zh : p.title.en}》`
     );
@@ -368,28 +424,29 @@ export function BandStudioShell() {
   };
 
   useEffect(() => {
-    try {
-      localStorage.setItem('hk_band_lab_nickname', bandNickname);
-    } catch {
-      /* ignore */
+    if (nicknameModalOpen) return;
+    const satisfied = evaluateTourStops({
+      song,
+      isPresetUntouched,
+      starterHeritageEdited,
+      classicSongsPlayedCount: tourProgress.classicSongsPlayed.length,
+      playedGrandEnsemble: tourProgress.playedGrandEnsemble,
+      studioProduced: tourProgress.studioProduced,
+    });
+    const newlySatisfied = satisfied.filter(
+      (id) => !tourProgressRef.current.completedIds.includes(id)
+    );
+    if (newlySatisfied.length > 0) {
+      commitTourUpdate(tourProgressRef.current, newlySatisfied);
     }
-  }, [bandNickname]);
-
-  useEffect(() => {
-    const fresh = MISSIONS.filter(
-      (m) => !completedMissions.includes(m.id) && m.check(song)
-    );
-    if (fresh.length === 0) return;
-    const next = [...completedMissions, ...fresh.map((m) => m.id)];
-    setCompletedMissions(next);
-    saveCompletedMissions(next);
-    const m = fresh[0];
-    showToast(
-      locale === 'zh'
-        ? `🎯 任務完成：${m.titleZh}！好叻！`
-        : `🎯 Mission complete: ${m.titleEn}! Great job!`
-    );
-  }, [song, completedMissions, locale, showToast]);
+  }, [
+    song,
+    isPresetUntouched,
+    starterHeritageEdited,
+    tourProgress,
+    nicknameModalOpen,
+    commitTourUpdate,
+  ]);
 
   useEffect(() => {
     songRef.current = song;
@@ -483,6 +540,8 @@ export function BandStudioShell() {
     const totalSteps = shared.totalSteps ?? base.totalSteps;
     const stepsPerBar = TIME_SIGNATURES[timeSignature].stepsPerBar;
     const firstEnabled = HK_INSTRUMENTS.map((i) => i.id).find((id) => tracks[id].enabled);
+    setIsPresetUntouched(true);
+    setStarterHeritageEdited(false);
     setSong({
       ...base,
       bpm: shared.bpm ?? base.bpm,
@@ -522,7 +581,8 @@ export function BandStudioShell() {
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 5000);
     showToast(I18N[locale].audioDownloaded);
-  }, [showToast, locale, buildWavFilename]);
+    markStudioProduced();
+  }, [showToast, locale, buildWavFilename, markStudioProduced]);
 
   const handleToggleRecord = async () => {
     if (isRecording) {
@@ -558,7 +618,20 @@ export function BandStudioShell() {
     void bandAudio.previewNote(id, previewRow, song.scale);
   };
 
-  const handleStartMission = (missionId: string) => {
+  const handleConfirmNickname = (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setBandNickname(trimmed);
+    try {
+      localStorage.setItem(NICKNAME_STORAGE_KEY, trimmed);
+    } catch {
+      /* ignore */
+    }
+    setNicknameModalOpen(false);
+  };
+
+  const handleTryTourStop = (stopId: TourStopId) => {
+    setIsPresetUntouched(false);
     const enable = (prev: BandSong, id: InstrumentId): BandSong => ({
       ...prev,
       tracks: {
@@ -566,29 +639,41 @@ export function BandStudioShell() {
         [id]: { ...prev.tracks[id], enabled: true, muted: false },
       },
     });
-    let focus: InstrumentId = 'chinese_drum';
+    let focus: InstrumentId = selectedInstrument;
     setSong((prev) => {
       let next = prev;
-      if (missionId === 'lion_pulse') {
-        next = { ...next, timeSignature: '2/4', bars: Math.max(1, Math.ceil(getEffectiveTotalSteps(next) / TIME_SIGNATURES['2/4'].stepsPerBar)) };
+      if (stopId === 'stop_harbour') {
+        const stepsPerBar = TIME_SIGNATURES['2/4'].stepsPerBar;
+        next = {
+          ...next,
+          timeSignature: '2/4',
+          bars: Math.max(1, Math.ceil(getEffectiveTotalSteps(next) / stepsPerBar)),
+        };
         next = enable(next, 'chinese_drum');
-      } else if (missionId === 'lingnan_melody') {
+      } else if (stopId === 'stop_nightmarket') {
+        next = enable(enable(next, 'chinese_drum'), 'xylophone');
+      } else if (stopId === 'stop_tram') {
         next = { ...next, scale: 'pentatonic' };
         next = enable(next, 'guzheng');
-      } else if (missionId === 'east_west') {
-        next = enable(enable(next, 'chinese_drum'), 'xylophone');
-      } else if (missionId === 'hk_finale') {
-        next = { ...next, totalSteps: 32, bars: Math.max(1, Math.ceil(32 / TIME_SIGNATURES[next.timeSignature].stepsPerBar)) };
+      } else if (stopId === 'stop_fireworks') {
+        const stepsPerBar = TIME_SIGNATURES[next.timeSignature].stepsPerBar;
+        next = {
+          ...next,
+          totalSteps: 32,
+          bars: Math.max(1, Math.ceil(32 / stepsPerBar)),
+        };
       }
       return next;
     });
-    if (missionId === 'lingnan_melody') focus = 'guzheng';
-    if (missionId === 'east_west') focus = 'chinese_drum';
+    if (stopId === 'stop_harbour') focus = 'chinese_drum';
+    else if (stopId === 'stop_nightmarket') focus = 'xylophone';
+    else if (stopId === 'stop_tram') focus = 'guzheng';
     setSelectedInstrument(focus);
+    setTourOpen(false);
   };
 
   const handleInviteToStage = (id: InstrumentId) => {
-    const nextEnabledCount = enabledCount + (song.tracks[id].enabled ? 0 : 1);
+    setIsPresetUntouched(false);
     setSong((prev) => ({
       ...prev,
       tracks: {
@@ -604,9 +689,6 @@ export function BandStudioShell() {
     triggerStageTapAnimation(id);
     const def = INSTRUMENT_BY_ID[id];
     void bandAudio.previewNote(id, def.isPercussion ? 0 : 2, song.scale);
-    if (nextEnabledCount >= 4) {
-      unlockLocale('nightmarket');
-    }
   };
 
   const handleRemoveFromStage = (id: InstrumentId) => {
@@ -615,6 +697,7 @@ export function BandStudioShell() {
     );
     if (currentlyEnabled.length <= 1) return;
 
+    setIsPresetUntouched(false);
     setSong((prev) => ({
       ...prev,
       tracks: {
@@ -650,6 +733,7 @@ export function BandStudioShell() {
   };
 
   const handleTimeSignatureChange = (nextTs: TimeSignatureId) => {
+    setIsPresetUntouched(false);
     setSong((prev) => {
       const stepsPerBar = TIME_SIGNATURES[nextTs].stepsPerBar;
       const currentSteps = getEffectiveTotalSteps(prev);
@@ -667,6 +751,7 @@ export function BandStudioShell() {
   };
 
   const handleScaleChange = (nextScale: ScaleId) => {
+    setIsPresetUntouched(false);
     setSong((prev) => ({
       ...prev,
       scale: nextScale,
@@ -694,6 +779,7 @@ export function BandStudioShell() {
     }
     if (nextSteps === currentSteps) return;
 
+    setIsPresetUntouched(false);
     setSong((prev) => {
       const stepsPerBar = TIME_SIGNATURES[prev.timeSignature].stepsPerBar;
       const nextBars = Math.max(1, Math.ceil(nextSteps / stepsPerBar));
@@ -704,16 +790,13 @@ export function BandStudioShell() {
       };
     });
     setCurrentStep((prevStep) => (prevStep >= nextSteps ? 0 : prevStep));
-    if (nextSteps >= 32) {
-      unlockLocale('fireworks');
-    }
   };
 
   const handleAddBar = () => {
     const limit = getMaxBarsForOneMinute(song.bpm, song.timeSignature);
     if (song.bars >= limit) return;
-    const nextSteps = getTotalSteps(song.bars + 1, song.timeSignature);
 
+    setIsPresetUntouched(false);
     setSong((prev) => {
       const prevLimit = getMaxBarsForOneMinute(prev.bpm, prev.timeSignature);
       if (prev.bars >= prevLimit) return prev;
@@ -724,13 +807,10 @@ export function BandStudioShell() {
         totalSteps: getTotalSteps(nextBars, prev.timeSignature),
       };
     });
-
-    if (nextSteps >= 32) {
-      unlockLocale('fireworks');
-    }
   };
 
   const handleRemoveBar = () => {
+    setIsPresetUntouched(false);
     setSong((prev) => {
       if (prev.bars <= 1) return prev;
       const nextBars = prev.bars - 1;
@@ -764,8 +844,8 @@ export function BandStudioShell() {
   const handleDuplicateBar = () => {
     const limit = getMaxBarsForOneMinute(song.bpm, song.timeSignature);
     if (song.bars >= limit) return;
-    const nextSteps = getTotalSteps(song.bars + 1, song.timeSignature);
 
+    setIsPresetUntouched(false);
     setSong((prev) => {
       const prevLimit = getMaxBarsForOneMinute(prev.bpm, prev.timeSignature);
       if (prev.bars >= prevLimit) return prev;
@@ -798,10 +878,6 @@ export function BandStudioShell() {
         tracks: nextTracks,
       };
     });
-
-    if (nextSteps >= 32) {
-      unlockLocale('fireworks');
-    }
   };
 
   const handleTrackVolumeChange = (id: InstrumentId, nextVol: number) => {
@@ -845,6 +921,10 @@ export function BandStudioShell() {
   };
 
   const handleClearTrack = (id: InstrumentId) => {
+    setIsPresetUntouched(false);
+    if (id === 'guzheng' || id === 'dizi') {
+      setStarterHeritageEdited(true);
+    }
     setSong((prev) => ({
       ...prev,
       tracks: {
@@ -865,6 +945,8 @@ export function BandStudioShell() {
     setActiveInstruments([]);
     setHitCounts(createInitialHitCounts());
     setCurrentPresetId(null);
+    setIsPresetUntouched(false);
+    setStarterHeritageEdited(false);
     dismissLockedClue();
     if (!unlockedLocalesRef.current.includes(stageTheme)) {
       setStageTheme('harbour');
@@ -879,12 +961,15 @@ export function BandStudioShell() {
     const currentlyActive = Boolean(
       song.tracks[selectedInstrument].pattern[stepIndex]?.includes(rowIndex)
     );
-    const willEnableSelected =
-      !currentlyActive && !song.tracks[selectedInstrument].enabled;
 
     if (!currentlyActive) {
       void bandAudio.previewNote(selectedInstrument, rowIndex, song.scale);
       triggerStageTapAnimation(selectedInstrument);
+    }
+
+    setIsPresetUntouched(false);
+    if (selectedInstrument === 'guzheng' || selectedInstrument === 'dizi') {
+      setStarterHeritageEdited(true);
     }
 
     setSong((prev) => {
@@ -915,14 +1000,11 @@ export function BandStudioShell() {
         },
       };
     });
-
-    if (willEnableSelected && enabledCount + 1 >= 4) {
-      unlockLocale('nightmarket');
-    }
   };
 
   const hotkeyRef = useRef<() => (e: KeyboardEvent) => void>(() => () => {});
   hotkeyRef.current = () => (e: KeyboardEvent) => {
+    if (nicknameModalOpen) return;
     const el = e.target as HTMLElement | null;
     if (
       el &&
@@ -944,26 +1026,26 @@ export function BandStudioShell() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#fdfcf8] text-slate-800">
-      {/* Kid-First Slim Header: Title + Jukebox + Badges + Settings + Locale */}
-      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-100 bg-white/95 px-3 backdrop-blur-xs sm:px-5">
-        <div className="flex items-center gap-2.5 shrink-0">
+      {/* Kid-First Slim Header: Title + Nickname Pill + Jukebox + Share + Tour + Settings + Locale */}
+      <header className="sticky top-0 z-30 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-slate-100 bg-white/95 px-3 py-1.5 backdrop-blur-xs sm:px-5 md:h-14 md:flex-nowrap md:py-0">
+        <div className="flex min-w-0 items-center gap-2 shrink-0">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-amber-400 text-white shadow-xs">
             <Music2 className="h-4 w-4" />
           </div>
           <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
             {copy.appTitle}
           </h1>
-          <label className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-500 sm:flex">
-            <span>{copy.whoPlaying}</span>
-            <input
-              type="text"
-              value={bandNickname}
-              maxLength={24}
-              onChange={(e) => setBandNickname(e.target.value)}
-              placeholder={copy.whoPlayingPlaceholder}
-              className="w-32 bg-transparent text-xs font-extrabold text-slate-800 outline-none placeholder:font-semibold placeholder:text-slate-300"
-            />
-          </label>
+          <button
+            type="button"
+            onClick={() => setNicknameModalOpen(true)}
+            title={copy.editNickname}
+            aria-label={`${copy.editNickname}: ${bandNickname || copy.whoPlayingPlaceholder}`}
+            className="inline-flex max-w-[136px] sm:max-w-[180px] items-center gap-1 rounded-full border border-amber-200 bg-amber-50/85 px-2.5 py-1 text-[11px] sm:text-xs font-extrabold text-amber-950 transition-colors hover:bg-amber-100 cursor-pointer"
+          >
+            <span aria-hidden="true">🎸</span>
+            <span className="truncate">{bandNickname || copy.whoPlayingPlaceholder}</span>
+            <Pencil className="h-3 w-3 shrink-0 text-amber-700" aria-hidden="true" />
+          </button>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
@@ -978,7 +1060,10 @@ export function BandStudioShell() {
 
           <button
             type="button"
-            onClick={() => setShareOpen(true)}
+            onClick={() => {
+              setShareOpen(true);
+              markStudioProduced();
+            }}
             aria-label={copy.shareBeat}
             className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-sky-700 hover:bg-sky-100 cursor-pointer"
           >
@@ -988,23 +1073,13 @@ export function BandStudioShell() {
 
           <button
             type="button"
-            onClick={() => setMissionsOpen(true)}
-            aria-label={copy.missions}
-            className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+            onClick={() => setTourOpen(true)}
+            aria-label={`${copy.tour} (${tourProgress.completedIds.length}/${HK_BAND_TOUR_STOPS.length})`}
+            className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-amber-900 hover:bg-amber-100 cursor-pointer"
           >
-            <Target className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">{copy.missions}</span>
-            <span>{completedMissions.length}/{MISSIONS.length}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setBadgesOpen(true)}
-            aria-label={copy.badges}
-            className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-amber-800 hover:bg-amber-100 cursor-pointer"
-          >
-            <span aria-hidden="true">🏆</span>
-            <span className="hidden md:inline">{copy.badges}</span>
+            <Trophy className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+            <span className="hidden md:inline">{copy.tour}</span>
+            <span>({tourProgress.completedIds.length}/{HK_BAND_TOUR_STOPS.length})</span>
           </button>
 
           <button
@@ -1043,6 +1118,16 @@ export function BandStudioShell() {
         </div>
       </header>
 
+      <WelcomeNicknameModal
+        open={nicknameModalOpen}
+        mandatory={bandNickname.trim().length === 0}
+        locale={locale}
+        initialValue={bandNickname}
+        onToggleLocale={() => setLocale((prev) => (prev === 'zh' ? 'en' : 'zh'))}
+        onConfirm={handleConfirmNickname}
+        onClose={() => setNicknameModalOpen(false)}
+      />
+
       <JukeboxDrawer
         open={jukeboxOpen}
         locale={locale}
@@ -1055,26 +1140,36 @@ export function BandStudioShell() {
         locale={locale}
         song={song}
         onClose={() => setShareOpen(false)}
-        onCopied={() => showToast(I18N[locale].shareLinkCopied)}
-      />
-      <MissionsModal
-        open={missionsOpen}
-        locale={locale}
-        completed={completedMissions}
-        onClose={() => setMissionsOpen(false)}
-        onTry={(m) => {
-          handleStartMission(m.id);
-          setMissionsOpen(false);
+        onCopied={() => {
+          showToast(I18N[locale].shareLinkCopied);
+          markStudioProduced();
         }}
       />
-      <BadgesModal
-        open={badgesOpen}
+      <TourModal
+        open={tourOpen}
         locale={locale}
-        onClose={() => setBadgesOpen(false)}
+        completedIds={tourProgress.completedIds}
+        unlockedLocales={unlockedLocales}
+        currentStageTheme={stageTheme}
+        enabledCount={enabledCount}
+        activeWithNotesCount={getActiveInstrumentsWithNotesCount(song)}
+        classicSongsPlayedCount={tourProgress.classicSongsPlayed.length}
+        effectiveTotalSteps={effectiveTotalSteps}
+        onClose={() => setTourOpen(false)}
+        onTryStop={handleTryTourStop}
+        onVisitStage={(id) => {
+          handleTourUnlockedStage(id);
+          setTourOpen(false);
+        }}
+        onOpenShare={() => {
+          setTourOpen(false);
+          setShareOpen(true);
+          markStudioProduced();
+        }}
       />
-      {(unlockToastStage || toast) && (
+      {(tourToastStop || toast) && (
         <div className="pointer-events-none fixed bottom-5 left-1/2 z-[70] flex w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2 flex-col items-center gap-2">
-          {unlockToastStage && (
+          {tourToastStop && (
             <div
               role="status"
               aria-live="polite"
@@ -1082,23 +1177,49 @@ export function BandStudioShell() {
             >
               <div className="flex min-w-0 items-center gap-2 text-sm font-extrabold">
                 <span className="text-lg shrink-0" aria-hidden="true">
-                  {STAGE_LOCALE_BY_ID[unlockToastStage].emoji}
+                  🎉
                 </span>
                 <span className="truncate">
-                  🎉 {copy.stageUnlockedToastPrefix}{' '}
-                  {locale === 'zh'
-                    ? `${STAGE_LOCALE_BY_ID[unlockToastStage].nameZh}！`
-                    : `${STAGE_LOCALE_BY_ID[unlockToastStage].nameEn}!`}
+                  {(() => {
+                    const badgeName =
+                      locale === 'zh'
+                        ? tourToastStop.badgeNameZh
+                        : tourToastStop.badgeNameEn;
+                    const stageDef = tourToastStop.unlocksStage
+                      ? STAGE_LOCALE_BY_ID[tourToastStop.unlocksStage]
+                      : null;
+                    if (stageDef) {
+                      const stageName =
+                        locale === 'zh' ? stageDef.nameZh : stageDef.nameEn;
+                      return `${copy.unlockedPrefix} ${tourToastStop.badgeEmoji} ${badgeName} ${copy.andJoiner} ${stageDef.emoji} ${stageName}${locale === 'zh' ? '！' : '!'}`;
+                    }
+                    return `${copy.unlockedPrefix} ${tourToastStop.badgeEmoji} ${badgeName}${locale === 'zh' ? '！' : '!'}`;
+                  })()}
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleTourUnlockedStage(unlockToastStage)}
-                  className="rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-900 shadow-sm transition-transform hover:brightness-105 active:scale-95 cursor-pointer"
-                >
-                  {copy.tourNow}
-                </button>
+                {tourToastStop.unlocksStage ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleTourUnlockedStage(tourToastStop.unlocksStage!)
+                    }
+                    className="rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-900 shadow-sm transition-transform hover:brightness-105 active:scale-95 cursor-pointer"
+                  >
+                    {copy.tourNow}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dismissUnlockToast();
+                      setTourOpen(true);
+                    }}
+                    className="rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 px-3.5 py-1.5 text-xs font-extrabold text-slate-900 shadow-sm transition-transform hover:brightness-105 active:scale-95 cursor-pointer"
+                  >
+                    {copy.viewTour}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={dismissUnlockToast}
@@ -1129,7 +1250,7 @@ export function BandStudioShell() {
         stageTheme={stageTheme}
         unlockedLocales={unlockedLocales}
         lockedClueStage={lockedClueStage}
-        classicSongsPlayedCount={classicSongsPlayed.length}
+        classicSongsPlayedCount={tourProgress.classicSongsPlayed.length}
         effectiveTotalSteps={effectiveTotalSteps}
         selectedInstrument={selectedInstrument}
         activeInstruments={activeInstruments}
@@ -1141,6 +1262,7 @@ export function BandStudioShell() {
         onSelectCharacter={handleSelectCharacter}
         onSelectStage={handleSelectStage}
         onDismissLockedClue={dismissLockedClue}
+        onOpenTour={() => setTourOpen(true)}
       />
 
       {/* Unified Tap-to-Invite Band Dock + Circular-Dot Music Sheet */}
@@ -1276,6 +1398,29 @@ export function BandStudioShell() {
             </div>
 
             <div className="flex-1 space-y-5 overflow-y-auto p-5">
+              {/* Band Nickname */}
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/60 p-4">
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-slate-600">
+                    {copy.bandNicknameLabel}
+                  </div>
+                  <div className="mt-0.5 truncate text-sm font-extrabold text-slate-900">
+                    🎸 {bandNickname || copy.whoPlayingPlaceholder}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setNicknameModalOpen(true);
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300 bg-white px-3 py-1.5 text-xs font-extrabold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                >
+                  <Pencil className="h-3 w-3" aria-hidden="true" />
+                  <span>{copy.editNickname}</span>
+                </button>
+              </div>
+
               {/* Stage Backdrop Switcher */}
               <div className="rounded-2xl border border-amber-100 bg-amber-50/60 p-4">
                 <div className="mb-2 flex items-center justify-between text-xs font-extrabold text-slate-700">
@@ -1353,6 +1498,16 @@ export function BandStudioShell() {
                               ? STAGE_LOCALE_BY_ID[lockedClueStage].nameZh
                               : STAGE_LOCALE_BY_ID[lockedClueStage].nameEn}
                           </span>
+                          {(() => {
+                            const clueStop = getTourStopForStage(lockedClueStage);
+                            return clueStop ? (
+                              <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-800">
+                                {locale === 'zh'
+                                  ? clueStop.missionTitleZh
+                                  : clueStop.missionTitleEn}
+                              </span>
+                            ) : null;
+                          })()}
                           {lockedClueStage === 'nightmarket' && (
                             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
                               {Math.min(enabledCount, 4)}/4 {copy.membersUnit}
@@ -1360,7 +1515,7 @@ export function BandStudioShell() {
                           )}
                           {lockedClueStage === 'tram' && (
                             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
-                              {Math.min(classicSongsPlayed.length, 2)}/2{' '}
+                              {Math.min(tourProgress.classicSongsPlayed.length, 2)}/2{' '}
                               {copy.songsUnit}
                             </span>
                           )}
@@ -1381,6 +1536,18 @@ export function BandStudioShell() {
                             🎫 {copy.guestPassHint}
                           </p>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            dismissLockedClue();
+                            setSettingsOpen(false);
+                            setTourOpen(true);
+                          }}
+                          className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 px-3 py-1 text-[11px] font-extrabold text-slate-900 shadow-xs hover:brightness-105 cursor-pointer"
+                        >
+                          <Trophy className="h-3 w-3" aria-hidden="true" />
+                          <span>{copy.openTour}</span>
+                        </button>
                       </div>
                       <button
                         type="button"

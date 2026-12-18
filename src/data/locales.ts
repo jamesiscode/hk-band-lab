@@ -36,11 +36,12 @@ export const HK_STAGE_LOCALES: readonly StageLocaleDef[] = [
     shortEn: 'Night Market',
     shortZh: '夜市',
     unlockedByDefault: false,
-    unlockBadgeEn: '4+ Bandmates',
-    unlockBadgeZh: '4 位樂手同台',
+    unlockBadgeEn: 'East Meets West',
+    unlockBadgeZh: '中西合璧',
     clueEn:
-      'Invite 4 or more bandmates onto the stage to unlock Temple Street Night Market!',
-    clueZh: '邀請 4 位或以上小樂手上台演奏，即可解鎖廟街夜市！',
+      'Tour Stop 2 (East Meets West): Play 1 Chinese + 1 Western instrument with notes, OR invite 4+ bandmates on stage to unlock Temple Street Night Market!',
+    clueZh:
+      '巡迴第 2 站（中西合璧）：讓 1 種中樂器與 1 種西樂器同時奏出音符，或邀請 4 位以上樂手上台，即可解鎖廟街夜市！',
   },
   {
     id: 'tram',
@@ -51,11 +52,12 @@ export const HK_STAGE_LOCALES: readonly StageLocaleDef[] = [
     shortEn: 'Peak Tram',
     shortZh: '山頂電車',
     unlockedByDefault: false,
-    unlockBadgeEn: '2 Heritage Classics',
-    unlockBadgeZh: '2 首經典曲目',
+    unlockBadgeEn: 'Lingnan Heritage',
+    unlockBadgeZh: '嶺南傳承',
     clueEn:
-      'Play 2 Cantonese or Chinese classic songs from the Jukebox to unlock Peak Tram!',
-    clueZh: '在音樂庫播放 2 首粵語或中國經典歌曲，即可解鎖山頂電車！',
+      'Tour Stop 3 (Lingnan Heritage): Use Pentatonic scale with 5+ notes on Guzheng/Dizi, OR play 2 Cantonese/Chinese classics in Jukebox to unlock Peak Tram!',
+    clueZh:
+      '巡迴第 3 站（嶺南傳承）：使用五聲音階並在古箏或笛子編寫 5 個以上音符，或在音樂庫播放 2 首粵語或中國經典歌曲，即可解鎖山頂電車！',
   },
   {
     id: 'fireworks',
@@ -66,12 +68,12 @@ export const HK_STAGE_LOCALES: readonly StageLocaleDef[] = [
     shortEn: 'Fireworks',
     shortZh: '煙花',
     unlockedByDefault: false,
-    unlockBadgeEn: '32 Steps or Grand Ensemble',
-    unlockBadgeZh: '32 步樂譜或大合奏',
+    unlockBadgeEn: 'HK Grand Finale',
+    unlockBadgeZh: '香港大合奏終曲',
     clueEn:
-      'Expand the music sheet to 32 steps OR play "HK Grand Ensemble" in the Jukebox to unlock Fireworks Celebration!',
+      'Tour Stop 4 (HK Grand Finale): Expand to 32 steps with 6+ active instruments with notes, OR play "HK Grand Ensemble" in Jukebox to unlock Fireworks Celebration!',
     clueZh:
-      '把樂譜擴展至 32 步，或在音樂庫播放《香港大合奏》，即可解鎖維港煙花匯演！',
+      '巡迴第 4 站（香港大合奏終曲）：擴展至 32 步並讓 6 種以上樂器奏出音符，或在音樂庫播放《香港大合奏》，即可解鎖維港煙花匯演！',
   },
 ];
 
