@@ -16,7 +16,12 @@ export interface StudioCopy {
   audioDownloaded: string;
   shareBeat: string;
   shareLinkCopied: string;
-  liveJamHint: string;
+  missions: string;
+  whoPlaying: string;
+  whoPlayingPlaceholder: string;
+  copyLink: string;
+  shareTitle: string;
+  shareScanHint: string;
   stop: string;
   settings: string;
   band: string;
@@ -86,7 +91,12 @@ export const I18N: Record<Locale, StudioCopy> = {
     audioDownloaded: '🎧 樂曲音訊已成功下載！',
     shareBeat: '分享',
     shareLinkCopied: '🔗 樂曲連結已複製！快發給同學一起聽！',
-    liveJamHint: '提示：點擊角色或按 1-9 鍵即時合奏！',
+    missions: '任務',
+    whoPlaying: '今天誰來彈？',
+    whoPlayingPlaceholder: '例如：熊貓樂隊',
+    copyLink: '複製連結',
+    shareTitle: '分享你的節奏',
+    shareScanHint: '用 iPad 或手機相機掃描二維碼即可收聽！',
     stop: '停止',
     settings: '設定',
     band: '樂隊',
@@ -172,7 +182,12 @@ export const I18N: Record<Locale, StudioCopy> = {
     audioDownloaded: '🎧 Beat audio downloaded!',
     shareBeat: 'Share',
     shareLinkCopied: '🔗 Beat link copied to clipboard! Share it with classmates!',
-    liveJamHint: 'Tip: Tap characters or press 1-9 to jam along!',
+    missions: 'Missions',
+    whoPlaying: "Who's playing?",
+    whoPlayingPlaceholder: 'e.g. Panda Band',
+    copyLink: 'Copy Link',
+    shareTitle: 'Share your beat',
+    shareScanHint: 'Scan with an iPad or phone camera to listen!',
     stop: 'Stop',
     settings: 'Settings',
     band: 'Band',

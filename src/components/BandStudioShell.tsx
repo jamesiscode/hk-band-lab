@@ -8,6 +8,7 @@ import {
   Plus,
   RotateCcw,
   Share2,
+  Target,
   Settings,
   Trash2,
   Volume2,
@@ -15,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { I18N } from '../data/i18n';
-import { encodeSongToUrl, decodeSongFromUrl } from '../utils/shareLink';
+import { decodeSongFromUrl } from '../utils/shareLink';
 import {
   createStarterSong,
   HK_INSTRUMENTS,
@@ -50,6 +51,9 @@ import {
 } from '../utils/musicMath';
 import { JukeboxDrawer } from './JukeboxDrawer';
 import { BadgesModal } from './BadgesModal';
+import { ShareModal } from './ShareModal';
+import { MissionsModal } from './MissionsModal';
+import { MISSIONS, loadCompletedMissions, saveCompletedMissions } from '../data/missions';
 import { buildTrackPatterns, type MusicPreset } from '../data/demoSongs';
 import { recordBadgeEvent, type BadgeDef } from '../data/badges';
 import { BandCharacterSvg } from './BandCharacterSvg';
@@ -117,6 +121,18 @@ export function BandStudioShell() {
   const songRef = useRef<BandSong>(song);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
   const [badgesOpen, setBadgesOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [missionsOpen, setMissionsOpen] = useState(false);
+  const [completedMissions, setCompletedMissions] = useState<string[]>(() =>
+    loadCompletedMissions()
+  );
+  const [bandNickname, setBandNickname] = useState<string>(() => {
+    try {
+      return localStorage.getItem('hk_band_lab_nickname') ?? '';
+    } catch {
+      return '';
+    }
+  });
   const [currentPresetId, setCurrentPresetId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -352,6 +368,30 @@ export function BandStudioShell() {
   };
 
   useEffect(() => {
+    try {
+      localStorage.setItem('hk_band_lab_nickname', bandNickname);
+    } catch {
+      /* ignore */
+    }
+  }, [bandNickname]);
+
+  useEffect(() => {
+    const fresh = MISSIONS.filter(
+      (m) => !completedMissions.includes(m.id) && m.check(song)
+    );
+    if (fresh.length === 0) return;
+    const next = [...completedMissions, ...fresh.map((m) => m.id)];
+    setCompletedMissions(next);
+    saveCompletedMissions(next);
+    const m = fresh[0];
+    showToast(
+      locale === 'zh'
+        ? `🎯 任務完成：${m.titleZh}！好叻！`
+        : `🎯 Mission complete: ${m.titleEn}! Great job!`
+    );
+  }, [song, completedMissions, locale, showToast]);
+
+  useEffect(() => {
     songRef.current = song;
     bandAudio.updateLiveSong(song);
   }, [song]);
@@ -456,6 +496,19 @@ export function BandStudioShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const buildWavFilename = useCallback(() => {
+    const clean = (t: string) =>
+      t
+        .normalize('NFKC')
+        .replace(/[^\p{L}\p{N}]+/gu, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 40);
+    const preset = currentPresetId ? song.titleEn : '';
+    const titleText = clean(preset || STAGE_LOCALE_BY_ID[stageTheme].nameEn) || 'Beat';
+    const nick = clean(bandNickname);
+    return `${nick || 'HK-Band-Lab'}-${titleText}.wav`;
+  }, [bandNickname, currentPresetId, song.titleEn, stageTheme]);
+
   const finishRecording = useCallback(async () => {
     const blob = await bandAudio.stopRecording();
     setIsRecording(false);
@@ -463,13 +516,13 @@ export function BandStudioShell() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `hk-band-lab-beat-${Date.now()}.webm`;
+    a.download = buildWavFilename();
     document.body.appendChild(a);
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 5000);
-    showToast(`${I18N.en.audioDownloaded} / ${I18N.zh.audioDownloaded}`);
-  }, [showToast]);
+    showToast(I18N[locale].audioDownloaded);
+  }, [showToast, locale, buildWavFilename]);
 
   const handleToggleRecord = async () => {
     if (isRecording) {
@@ -480,23 +533,6 @@ export function BandStudioShell() {
     await bandAudio.startRecording();
     setIsRecording(true);
     if (!isPlaying) await startBandPlayback(countInEnabled);
-  };
-
-  const handleShare = async () => {
-    const url = encodeSongToUrl(song);
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      /* clipboard may be unavailable */
-    }
-    showToast(`${I18N.en.shareLinkCopied} / ${I18N.zh.shareLinkCopied}`);
-  };
-
-  const liveStrike = (id: InstrumentId) => {
-    const def = INSTRUMENT_BY_ID[id];
-    const previewRow = def.isPercussion ? 0 : 2;
-    triggerStageTapAnimation(id);
-    bandAudio.triggerInstrumentStep(id, [previewRow], song.scale);
   };
 
   const handleTogglePlay = async () => {
@@ -515,14 +551,40 @@ export function BandStudioShell() {
 
   const handleSelectCharacter = (id: InstrumentId) => {
     setSelectedInstrument(id);
-    if (isPlaying) {
-      liveStrike(id);
-      return;
-    }
+    if (isPlaying) return;
     triggerStageTapAnimation(id);
     const def = INSTRUMENT_BY_ID[id];
     const previewRow = def.isPercussion ? 0 : 2;
     void bandAudio.previewNote(id, previewRow, song.scale);
+  };
+
+  const handleStartMission = (missionId: string) => {
+    const enable = (prev: BandSong, id: InstrumentId): BandSong => ({
+      ...prev,
+      tracks: {
+        ...prev.tracks,
+        [id]: { ...prev.tracks[id], enabled: true, muted: false },
+      },
+    });
+    let focus: InstrumentId = 'chinese_drum';
+    setSong((prev) => {
+      let next = prev;
+      if (missionId === 'lion_pulse') {
+        next = { ...next, timeSignature: '2/4', bars: Math.max(1, Math.ceil(getEffectiveTotalSteps(next) / TIME_SIGNATURES['2/4'].stepsPerBar)) };
+        next = enable(next, 'chinese_drum');
+      } else if (missionId === 'lingnan_melody') {
+        next = { ...next, scale: 'pentatonic' };
+        next = enable(next, 'guzheng');
+      } else if (missionId === 'east_west') {
+        next = enable(enable(next, 'chinese_drum'), 'xylophone');
+      } else if (missionId === 'hk_finale') {
+        next = { ...next, totalSteps: 32, bars: Math.max(1, Math.ceil(32 / TIME_SIGNATURES[next.timeSignature].stepsPerBar)) };
+      }
+      return next;
+    });
+    if (missionId === 'lingnan_melody') focus = 'guzheng';
+    if (missionId === 'east_west') focus = 'chinese_drum';
+    setSelectedInstrument(focus);
   };
 
   const handleInviteToStage = (id: InstrumentId) => {
@@ -873,18 +935,6 @@ export function BandStudioShell() {
       if (!e.repeat) void handleTogglePlay();
       return;
     }
-    if (/^[1-9]$/.test(e.key) && !e.repeat) {
-      const enabled = HK_INSTRUMENTS.map((i) => i.id).filter((id) => song.tracks[id].enabled);
-      const id = enabled[Number(e.key) - 1];
-      if (id) {
-        setSelectedInstrument(id);
-        if (isPlaying) liveStrike(id);
-        else {
-          triggerStageTapAnimation(id);
-          void bandAudio.previewNote(id, INSTRUMENT_BY_ID[id].isPercussion ? 0 : 2, song.scale);
-        }
-      }
-    }
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => hotkeyRef.current()(e);
@@ -903,6 +953,17 @@ export function BandStudioShell() {
           <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
             {copy.appTitle}
           </h1>
+          <label className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-500 sm:flex">
+            <span>{copy.whoPlaying}</span>
+            <input
+              type="text"
+              value={bandNickname}
+              maxLength={24}
+              onChange={(e) => setBandNickname(e.target.value)}
+              placeholder={copy.whoPlayingPlaceholder}
+              className="w-32 bg-transparent text-xs font-extrabold text-slate-800 outline-none placeholder:font-semibold placeholder:text-slate-300"
+            />
+          </label>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
@@ -917,12 +978,23 @@ export function BandStudioShell() {
 
           <button
             type="button"
-            onClick={() => void handleShare()}
+            onClick={() => setShareOpen(true)}
             aria-label={copy.shareBeat}
             className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-sky-700 hover:bg-sky-100 cursor-pointer"
           >
             <Share2 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{copy.shareBeat} / {I18N[locale === 'zh' ? 'en' : 'zh'].shareBeat}</span>
+            <span className="hidden sm:inline">{copy.shareBeat}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMissionsOpen(true)}
+            aria-label={copy.missions}
+            className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+          >
+            <Target className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">{copy.missions}</span>
+            <span>{completedMissions.length}/{MISSIONS.length}</span>
           </button>
 
           <button
@@ -977,6 +1049,23 @@ export function BandStudioShell() {
         currentId={currentPresetId}
         onClose={() => setJukeboxOpen(false)}
         onSelect={(p) => void handleSelectPreset(p)}
+      />
+      <ShareModal
+        open={shareOpen}
+        locale={locale}
+        song={song}
+        onClose={() => setShareOpen(false)}
+        onCopied={() => showToast(I18N[locale].shareLinkCopied)}
+      />
+      <MissionsModal
+        open={missionsOpen}
+        locale={locale}
+        completed={completedMissions}
+        onClose={() => setMissionsOpen(false)}
+        onTry={(m) => {
+          handleStartMission(m.id);
+          setMissionsOpen(false);
+        }}
       />
       <BadgesModal
         open={badgesOpen}
@@ -1137,10 +1226,6 @@ export function BandStudioShell() {
               );
             })}
           </div>
-
-          <p className="text-center text-[11px] font-bold text-slate-400">
-            {copy.liveJamHint}
-          </p>
 
           {/* Flat Circular-Dot Rhythm Grid */}
           <SequencerGrid

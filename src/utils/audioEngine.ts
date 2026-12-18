@@ -1,3 +1,4 @@
+import { encodeAudioBufferToWav } from './wavExport';
 import * as Tone from 'tone';
 import type { BandSong, InstrumentId, ScaleId } from '../types/band';
 import {
@@ -724,10 +725,18 @@ export class BandAudioEngine {
   public async stopRecording(): Promise<Blob | null> {
     if (!this.recorder || !this.isRecording) return null;
     this.isRecording = false;
+    let rawBlob: Blob;
     try {
-      return await this.recorder.stop();
+      rawBlob = await this.recorder.stop();
     } catch {
       return null;
+    }
+    try {
+      const raw = Tone.getContext().rawContext as BaseAudioContext;
+      const decoded = await raw.decodeAudioData(await rawBlob.arrayBuffer());
+      return encodeAudioBufferToWav(decoded);
+    } catch {
+      return rawBlob;
     }
   }
 
