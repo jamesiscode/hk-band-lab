@@ -201,8 +201,8 @@ function step(
 }
 
 function playStep(
-  en = 'Press Play and listen!',
-  zh = '按下播放，聽聽看！',
+  en = '▶️ Press Play',
+  zh = '▶️ 按播放',
   playReq?: (c: MissionEvalContext) => boolean
 ): MissionStepDef {
   return {
@@ -251,112 +251,112 @@ const H = (
 export const MISSIONS: readonly MissionDef[] = [
   // ---------------- EASY (Ages 5-7) ----------------
   E(1, 'e1_first_sound', '🥁', 'My First Sound', '我的第一個聲音', [
-    step('s1', 'Tap the Lion Big Drum on the dock', '點一下中國大鼓', (c) => isOn(c, 'chinese_drum') && c.selectedInstrument === 'chinese_drum', 'chinese_drum'),
-    step('s2', 'Add 2 or more drum hits on the sheet', '在樂譜上加 2 下或以上鼓聲', (c) => notes(c, 'chinese_drum') >= 2),
+    step('s1', '🥁 Tap Drum', '🥁 點大鼓', (c) => isOn(c, 'chinese_drum') && c.selectedInstrument === 'chinese_drum', 'chinese_drum'),
+    step('s2', '⚫ Tap 2+ dots', '⚫ 點 2+ 圓點', (c) => notes(c, 'chinese_drum') >= 2),
     playStep(),
   ], drumDemo),
   E(2, 'e2_lion_pulse', '🦁', "The Lion's Pulse", '醒獅心跳', [
-    step('s1', 'Tap the Lion Big Drum on the dock', '點一下中國大鼓', (c) => isOn(c, 'chinese_drum') && c.selectedInstrument === 'chinese_drum', 'chinese_drum'),
-    step('s2', 'Add 4 or more hits on the Lion Big Drum row (top row)', '在大鼓（最上面一行）加 4 下或以上', (c) => countRowHits(c.song, 'chinese_drum', [0]) >= 4),
+    step('s1', '🥁 Tap Drum', '🥁 點大鼓', (c) => isOn(c, 'chinese_drum') && c.selectedInstrument === 'chinese_drum', 'chinese_drum'),
+    step('s2', '⚫ Tap 4+ top dots', '⚫ 最上行點 4+ 點', (c) => countRowHits(c.song, 'chinese_drum', [0]) >= 4),
     playStep(),
   ], drumDemo),
   E(3, 'e3_woodblock', '🐢', 'Woodblock Tap', '木魚敲敲', [
-    step('s1', 'Invite the Woodblock Turtle to the stage', '邀請木魚小龜上台', (c) => isOn(c, 'woodblock'), 'woodblock'),
-    step('s2', 'Add 4 or more woodblock hits', '加 4 下或以上木魚聲', (c) => notes(c, 'woodblock') >= 4),
+    step('s1', '🐢 Invite Woodblock', '🐢 請木魚上台', (c) => isOn(c, 'woodblock'), 'woodblock'),
+    step('s2', '⚫ Tap 4+ dots', '⚫ 點 4+ 圓點', (c) => notes(c, 'woodblock') >= 4),
     playStep(),
   ], [n('woodblock', 0, 0), n('woodblock', 0, 400), n('woodblock', 1, 800), n('woodblock', 0, 1200)]),
   E(4, 'e4_guzheng_friend', '🎶', 'Guzheng Friend', '古箏朋友', [
-    step('s1', 'Invite the Guzheng friend to the stage', '邀請古箏朋友上台', (c) => isOn(c, 'guzheng'), 'guzheng'),
-    step('s2', 'Add 4 or more guzheng notes', '加 4 個或以上古箏音符', (c) => notes(c, 'guzheng') >= 4),
+    step('s1', '🪕 Invite Guzheng', '🪕 請古箏上台', (c) => isOn(c, 'guzheng'), 'guzheng'),
+    step('s2', '⚫ Tap 4+ dots', '⚫ 點 4+ 圓點', (c) => notes(c, 'guzheng') >= 4),
     playStep(),
   ], melodyDemo('guzheng')),
   E(5, 'e5_sparkle_shake', '✨', 'Sparkle & Shake', '閃閃搖搖', [
-    step('s1', 'Invite the Triangle & Tambourine friend', '邀請三角鐵鈴鼓朋友上台', (c) => isOn(c, 'triangle_tambourine'), 'triangle_tambourine'),
-    step('s2', 'Add 2+ Triangle (top row) and 2+ Tambourine (second row)', '加 2 下或以上三角鐵（第一行）和 2 下或以上鈴鼓（第二行）', (c) => countRowHits(c.song, 'triangle_tambourine', [0]) >= 2 && countRowHits(c.song, 'triangle_tambourine', [1]) >= 2),
+    step('s1', '🔺 Invite Triangle', '🔺 請三角鐵上台', (c) => isOn(c, 'triangle_tambourine'), 'triangle_tambourine'),
+    step('s2', '⚫ 2+ Row 1 & 2+ Row 2', '⚫ 第 1、2 行各 2+ 點', (c) => countRowHits(c.song, 'triangle_tambourine', [0]) >= 2 && countRowHits(c.song, 'triangle_tambourine', [1]) >= 2),
     playStep(),
   ], [n('triangle_tambourine', 0, 0), n('triangle_tambourine', 1, 400), n('triangle_tambourine', 0, 800), n('triangle_tambourine', 1, 1200)]),
   E(6, 'e6_mini_band', '🎪', 'Mini Band', '迷你樂隊', [
-    step('s1', 'Have 3 or more friends on stage', '讓 3 位或以上朋友上台', (c) => enabledN(c) >= 3, 'woodblock'),
-    step('s2', 'Give every friend on stage at least 2 notes', '讓台上每位朋友都有至少 2 個音符', (c) => enabledN(c) >= 3 && (Object.keys(c.song.tracks) as InstrumentId[]).every((id) => !c.song.tracks[id].enabled || countInstrumentNotes(c.song, id) >= 2)),
+    step('s1', '🎭 3+ friends on stage', '🎭 請 3+ 位上台', (c) => enabledN(c) >= 3, 'woodblock'),
+    step('s2', '⚫ 2+ dots each', '⚫ 每位 2+ 圓點', (c) => enabledN(c) >= 3 && (Object.keys(c.song.tracks) as InstrumentId[]).every((id) => !c.song.tracks[id].enabled || countInstrumentNotes(c.song, id) >= 2)),
     playStep(),
   ], [n('chinese_drum', 0, 0), n('guzheng', 3, 0), n('woodblock', 0, 450), n('guzheng', 2, 450), n('chinese_drum', 1, 900), n('guzheng', 4, 900)]),
   E(7, 'e7_jukebox_join', '🎵', 'Jukebox Join', '點唱機加入', [
-    step('s1', 'Open the Jukebox and load a Classic song', '打開點唱機並載入一首經典歌曲', (c) => c.presetType === 'classic', 'jukebox'),
-    step('s2', 'Tap a dimmed friend on the dock to invite them', '點一下變暗的朋友，邀請他加入', (c) => c.extraInvites >= 1, 'triangle_tambourine'),
-    playStep('Press Play to hear them join!', '按播放，聽聽他們加入！'),
+    step('s1', '📻 Load Classic song', '📻 播點唱機經典歌', (c) => c.presetType === 'classic', 'jukebox'),
+    step('s2', '✨ Tap dimmed friend', '✨ 點暗色樂手上台', (c) => c.extraInvites >= 1, 'triangle_tambourine'),
+    playStep('▶️ Press Play', '▶️ 按播放'),
   ], [n('xylophone', 4, 0), n('xylophone', 3, 350), n('xylophone', 2, 700), n('triangle_tambourine', 0, 700)]),
 
   // ---------------- MEDIUM (Ages 7-9) ----------------
   M(1, 'm1_longer_sheet', '📏', 'Longer Sheet', '加長樂譜', [
-    step('s1', 'Tap +4 until the sheet has 16 or more steps', '按 +4，把樂譜加到 16 步或以上', (c) => stepsOf(c) >= 16, 'stepper'),
-    step('s2', 'Add 6 or more notes in total', '一共加 6 個或以上音符', (c) => totalNotes(c) >= 6),
+    step('s1', '➕ Tap +4 to 16+ steps', '➕ 按 +4 到 16+ 步', (c) => stepsOf(c) >= 16, 'stepper'),
+    step('s2', '⚫ Tap 6+ dots total', '⚫ 共點 6+ 圓點', (c) => totalNotes(c) >= 6),
     playStep(),
   ], melodyDemo('xylophone')),
   M(2, 'm2_march_2_4', '🎺', 'March in 2/4', '二拍進行曲', [
-    step('s1', 'Open Settings and set Time Signature to 2/4', '打開設定，把拍子改為 2/4', (c) => c.song.timeSignature === '2/4', 'settings'),
-    step('s2', 'Add 4+ Drum hits and 4+ Woodblock hits', '加 4 下或以上大鼓和 4 下或以上木魚', (c) => notes(c, 'chinese_drum') >= 4 && notes(c, 'woodblock') >= 4, 'woodblock'),
+    step('s1', '⚙️ Set 2/4 meter', '⚙️ 設定 2/4 拍', (c) => c.song.timeSignature === '2/4', 'settings'),
+    step('s2', '⚫ 4+ Drum & 4+ Woodblock', '⚫ 大鼓、木魚各 4+ 點', (c) => notes(c, 'chinese_drum') >= 4 && notes(c, 'woodblock') >= 4, 'woodblock'),
     playStep(),
   ], [n('chinese_drum', 0, 0), n('woodblock', 0, 300), n('chinese_drum', 0, 600), n('woodblock', 0, 900), n('chinese_drum', 1, 1200), n('woodblock', 0, 1500)]),
   M(3, 'm3_bamboo_silk', '🎋', 'Bamboo & Silk', '絲竹合奏', [
-    step('s1', 'Invite the Dizi and the Erhu to the stage', '邀請笛子和二胡上台', (c) => isOn(c, 'dizi') && isOn(c, 'erhu'), 'dizi'),
-    step('s2', 'Add 4+ notes on each of them', '兩位各加 4 個或以上音符', (c) => notes(c, 'dizi') >= 4 && notes(c, 'erhu') >= 4),
+    step('s1', '🪈 Invite Dizi & Erhu', '🪈 請笛子、二胡上台', (c) => isOn(c, 'dizi') && isOn(c, 'erhu'), 'dizi'),
+    step('s2', '⚫ 4+ dots each', '⚫ 各點 4+ 圓點', (c) => notes(c, 'dizi') >= 4 && notes(c, 'erhu') >= 4),
     playStep(),
   ], [...melodyDemo('dizi'), ...melodyDemo('erhu').map((x) => ({ ...x, at: x.at + 190 }))]),
   M(4, 'm4_lingnan_pentatonic', '🏮', 'Lingnan Pentatonic', '嶺南五聲音階', [
-    step('s1', 'Open Settings and make sure the Scale is Pentatonic', '打開設定，確保音階是五聲音階', (c) => c.song.scale === 'pentatonic', 'settings'),
-    step('s2', 'Add 6 or more notes on the Guzheng', '在古箏加 6 個或以上音符', (c) => notes(c, 'guzheng') >= 6, 'guzheng'),
+    step('s1', '⚙️ Pick Pentatonic', '⚙️ 選五聲音階', (c) => c.song.scale === 'pentatonic', 'settings'),
+    step('s2', '⚫ Tap 6+ Guzheng dots', '⚫ 古箏點 6+ 圓點', (c) => notes(c, 'guzheng') >= 6, 'guzheng'),
     playStep(),
   ], melodyDemo('guzheng')),
   M(5, 'm5_east_west', '🌏', 'East Meets West', '中西合璧', [
-    step('s1', 'Put 1+ Chinese and 1+ Western friend on stage', '讓 1 位或以上中樂器和 1 位或以上西樂器上台', (c) => CHINESE_INSTRUMENTS.some((i) => isOn(c, i)) && WESTERN_INSTRUMENTS.some((i) => isOn(c, i)), 'xylophone'),
-    step('s2', 'Add 4+ notes to a Chinese and a Western friend', '中樂器和西樂器各加 4 個或以上音符', (c) => CHINESE_INSTRUMENTS.some((i) => notes(c, i) >= 4) && WESTERN_INSTRUMENTS.some((i) => notes(c, i) >= 4)),
+    step('s1', '🎭 1+ Chinese & 1+ Western', '🎭 中樂、西樂各 1+ 位', (c) => CHINESE_INSTRUMENTS.some((i) => isOn(c, i)) && WESTERN_INSTRUMENTS.some((i) => isOn(c, i)), 'xylophone'),
+    step('s2', '⚫ 4+ dots each', '⚫ 各點 4+ 圓點', (c) => CHINESE_INSTRUMENTS.some((i) => notes(c, i) >= 4) && WESTERN_INSTRUMENTS.some((i) => notes(c, i) >= 4)),
     playStep(),
   ], [n('guzheng', 3, 0), n('xylophone', 4, 0), n('guzheng', 2, 400), n('xylophone', 3, 400), n('guzheng', 4, 800), n('xylophone', 2, 800)]),
   M(6, 'm6_bass_groove', '🎸', 'Bass Groove', '低音律動', [
-    step('s1', 'Invite the Bass friend to the stage', '邀請低音結他朋友上台', (c) => isOn(c, 'guitar_bass'), 'guitar_bass'),
-    step('s2', 'Add 4 or more low notes (bottom rows 4-7)', '加 4 個或以上低音（下面第 4-7 行）', (c) => countRowHits(c.song, 'guitar_bass', [4, 5, 6, 7]) >= 4),
-    playStep('Press Play with the Drum or Xylophone on stage', '按播放，並讓大鼓或木琴一起演奏', (c) => notes(c, 'chinese_drum') > 0 || notes(c, 'xylophone') > 0),
+    step('s1', '🎸 Invite Bass', '🎸 請低音結他上台', (c) => isOn(c, 'guitar_bass'), 'guitar_bass'),
+    step('s2', '⚫ 4+ low dots (rows 4-7)', '⚫ 第 4-7 行點 4+ 點', (c) => countRowHits(c.song, 'guitar_bass', [4, 5, 6, 7]) >= 4),
+    playStep('▶️ Play + Drum/Xylophone', '▶️ 配大鼓或木琴按播放', (c) => notes(c, 'chinese_drum') > 0 || notes(c, 'xylophone') > 0),
   ], [n('guitar_bass', 7, 0), n('guitar_bass', 7, 400), n('guitar_bass', 5, 800), n('guitar_bass', 7, 1200), n('chinese_drum', 0, 0), n('chinese_drum', 0, 800)]),
   M(7, 'm7_fast_tempo', '⚡', 'Fast Tempo', '快速節奏', [
-    step('s1', 'Open Settings and set the speed (BPM) to 120 or more', '打開設定，把速度調到 120 BPM 或以上', (c) => c.song.bpm >= 120, 'settings'),
-    step('s2', 'Have 3 or more friends with notes', '讓 3 位或以上朋友有音符', (c) => withNotes(c) >= 3),
+    step('s1', '⚙️ Set 120+ BPM', '⚙️ 速度調到 120+', (c) => c.song.bpm >= 120, 'settings'),
+    step('s2', '🎭 3+ friends with dots', '🎭 3+ 位樂手有圓點', (c) => withNotes(c) >= 3),
     playStep(),
   ], [n('chinese_drum', 0, 0), n('chinese_drum', 0, 200), n('chinese_drum', 1, 400), n('chinese_drum', 0, 600), n('chinese_drum', 0, 800), n('chinese_drum', 1, 1000)]),
 
   // ---------------- HARD (Ages 9-12) ----------------
   H(1, 'h1_waltz_3_4', '💃', 'Waltz in 3/4', '三拍華爾滋', [
-    step('s1', 'Open Settings and set Time Signature to 3/4', '打開設定，把拍子改為 3/4', (c) => c.song.timeSignature === '3/4', 'settings'),
-    step('s2', 'Expand the sheet to 12 or more steps', '把樂譜擴展到 12 步或以上', (c) => stepsOf(c) >= 12, 'stepper'),
-    playStep('Play with 3+ friends that have notes', '讓 3 位或以上朋友有音符，然後按播放', (c) => withNotes(c) >= 3),
+    step('s1', '⚙️ Set 3/4 meter', '⚙️ 設定 3/4 拍', (c) => c.song.timeSignature === '3/4', 'settings'),
+    step('s2', '➕ Expand to 12+ steps', '➕ 擴展到 12+ 步', (c) => stepsOf(c) >= 12, 'stepper'),
+    playStep('▶️ Play with 3+ friends', '▶️ 3+ 位有音符按播放', (c) => withNotes(c) >= 3),
   ], [n('chinese_drum', 0, 0), n('guzheng', 4, 500), n('guzheng', 3, 1000), n('chinese_drum', 0, 1500), n('guzheng', 2, 2000)]),
   H(2, 'h2_major_melody', '🎹', 'Major Melody', '大調旋律', [
-    step('s1', 'Open Settings and set the Scale to Major', '打開設定，把音階改為大調', (c) => c.song.scale === 'major', 'settings'),
-    step('s2', 'Add 8+ notes on the Xylophone or Recorder', '在木琴或直笛加 8 個或以上音符', (c) => notes(c, 'xylophone') + notes(c, 'recorder') >= 8, 'xylophone'),
+    step('s1', '⚙️ Pick Major scale', '⚙️ 選 C 大調音階', (c) => c.song.scale === 'major', 'settings'),
+    step('s2', '⚫ 8+ Xylophone/Recorder dots', '⚫ 木琴或直笛點 8+ 點', (c) => notes(c, 'xylophone') + notes(c, 'recorder') >= 8, 'xylophone'),
     playStep(),
   ], [7, 6, 5, 4, 3, 2, 1, 0].map((row, i) => n('xylophone', row, i * 300)), 'major'),
   H(3, 'h3_cantonese_remix', '🎤', 'Cantonese Remix', '粵語經典改編', [
-    step('s1', 'Open the Jukebox and load a Cantonese classic', '打開點唱機，載入一首粵語經典', (c) => c.presetType === 'classic' && c.presetCategory === 'cantonese', 'jukebox'),
-    step('s2', 'Invite 2 or more extra friends from the dock', '從下方邀請 2 位或以上額外朋友加入', (c) => c.extraInvites >= 2, 'guitar_bass'),
+    step('s1', '📻 Load Cantonese classic', '📻 載入粵語經典', (c) => c.presetType === 'classic' && c.presetCategory === 'cantonese', 'jukebox'),
+    step('s2', '✨ Invite 2+ extra friends', '✨ 再請 2+ 位上台', (c) => c.extraInvites >= 2, 'guitar_bass'),
     playStep(),
   ], melodyDemo('erhu')),
   H(4, 'h4_full_32', '📜', 'Full 32 Steps', '完整 32 步', [
-    step('s1', 'Tap +4 until the sheet has 32 steps', '按 +4，把樂譜擴展到 32 步', (c) => stepsOf(c) >= 32, 'stepper'),
-    step('s2', 'Program 16 or more notes in total', '一共編寫 16 個或以上音符', (c) => totalNotes(c) >= 16),
+    step('s1', '➕ Tap +4 to 32 steps', '➕ 按 +4 到 32 步', (c) => stepsOf(c) >= 32, 'stepper'),
+    step('s2', '⚫ Tap 16+ dots total', '⚫ 共點 16+ 圓點', (c) => totalNotes(c) >= 16),
     playStep(),
   ], melodyDemo('guzheng')),
   H(5, 'h5_lab_remix', '🧪', 'Creative Lab Remix', '創意實驗室改編', [
-    step('s1', 'Open the Jukebox and load a Creative Lab song', '打開點唱機，載入一首創意實驗室樂曲', (c) => c.presetType === 'creative_lab', 'jukebox'),
-    step('s2', 'Invite 1+ extra friend and toggle 2+ notes', '邀請 1 位或以上額外朋友，並開關 2 個或以上音符', (c) => c.extraInvites >= 1 && c.notesToggledSincePreset >= 2, 'triangle_tambourine'),
+    step('s1', '📻 Load Creative Lab song', '📻 載入創意實驗室歌', (c) => c.presetType === 'creative_lab', 'jukebox'),
+    step('s2', '✨ +1 friend & 2+ dot edits', '✨ +1 樂手及改 2+ 點', (c) => c.extraInvites >= 1 && c.notesToggledSincePreset >= 2, 'triangle_tambourine'),
     playStep(),
   ], melodyDemo('recorder')),
   H(6, 'h6_grand_ensemble', '🎆', 'Grand Ensemble', '大合奏', [
-    step('s1', 'Put 6 or more friends on stage', '讓 6 位或以上朋友上台', (c) => enabledN(c) >= 6, 'recorder'),
-    step('s2', 'Make sure every friend on stage has notes', '讓台上每位朋友都有音符', (c) => enabledN(c) >= 6 && withNotes(c) >= enabledN(c)),
+    step('s1', '🎭 6+ friends on stage', '🎭 請 6+ 位上台', (c) => enabledN(c) >= 6, 'recorder'),
+    step('s2', '⚫ Dots on every friend', '⚫ 每位都有圓點', (c) => enabledN(c) >= 6 && withNotes(c) >= enabledN(c)),
     playStep(),
   ], [n('chinese_drum', 0, 0), n('guzheng', 4, 0), n('xylophone', 3, 0), n('dizi', 2, 450), n('erhu', 3, 450), n('guitar_bass', 7, 450)]),
   H(7, 'h7_studio_producer', '🎙️', 'Studio Producer', '錄音室監製', [
-    step('s1', 'Build a band of 3+ friends who all have notes', '組成 3 位或以上朋友的樂隊，並都有音符', (c) => withNotes(c) >= 3),
-    { id: 's2', kind: 'check', en: 'Record & save your audio, OR open the Share QR', zh: '錄音並保存，或打開分享二維碼', highlight: 'record', check: (c) => c.producedThisMission },
+    step('s1', '🎭 3+ friends with dots', '🎭 3+ 位樂手有圓點', (c) => withNotes(c) >= 3),
+    { id: 's2', kind: 'check', en: '🎙️ Record or Share QR', zh: '🎙️ 錄音或分享 QR', highlight: 'record', check: (c) => c.producedThisMission },
   ], [n('chinese_drum', 0, 0), n('guzheng', 4, 0), n('xylophone', 3, 400), n('chinese_drum', 1, 800), n('guzheng', 2, 800)]),
 ];
 

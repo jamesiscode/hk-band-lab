@@ -10,6 +10,7 @@ export function ShareModal({
   locale,
   song,
   nickname,
+  isOffline = false,
   onClose,
   onCopied,
 }: {
@@ -17,6 +18,7 @@ export function ShareModal({
   locale: Locale;
   song: BandSong;
   nickname: string;
+  isOffline?: boolean;
   onClose: () => void;
   onCopied: () => void;
 }) {
@@ -61,6 +63,11 @@ export function ShareModal({
           <canvas ref={canvasRef} className="h-auto max-w-full rounded-2xl border border-slate-200" />
         </div>
         <p className="mt-2 text-center text-xs font-bold text-slate-500">{nickname ? copy.shareScanNick.replace('{nickname}', nickname) : copy.shareScanHint}</p>
+        {isOffline && (
+          <p className="mt-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-center text-[11px] font-bold text-amber-800">
+            {copy.shareOfflineTip}
+          </p>
+        )}
         <div className="mt-3 flex items-center gap-2">
           <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600" />
           <button type="button" onClick={() => void handleCopy()} className="inline-flex items-center gap-1 rounded-full bg-sky-500 px-3 py-2 text-xs font-extrabold text-white hover:bg-sky-600 cursor-pointer">

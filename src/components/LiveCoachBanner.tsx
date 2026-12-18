@@ -2,7 +2,6 @@ import { Check, Circle, Volume2, X } from 'lucide-react';
 import { I18N } from '../data/i18n';
 import type { MissionDef, MissionStepStatus } from '../data/tour';
 import type { Locale } from '../types/band';
-import { isSpeechSupported } from '../utils/missionAudio';
 
 export interface LiveCoachBannerProps {
   locale: Locale;
@@ -12,7 +11,6 @@ export interface LiveCoachBannerProps {
   completed: boolean;
   hasNextMission: boolean;
   onHearExample: () => void;
-  onReadAloud: () => void;
   onNextMission: () => void;
   onClose: () => void;
 }
@@ -24,7 +22,6 @@ export function LiveCoachBanner({
   completed,
   hasNextMission,
   onHearExample,
-  onReadAloud,
   onNextMission,
   onClose,
 }: LiveCoachBannerProps) {
@@ -73,9 +70,7 @@ export function LiveCoachBanner({
                 ) : (
                   <Circle className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                 )}
-                <span>
-                  {copy.stepWord} {idx + 1}: {zh ? step.zh : step.en}
-                </span>
+                <span>{zh ? step.zh : step.en}</span>
               </li>
             );
           })}
@@ -99,16 +94,6 @@ export function LiveCoachBanner({
             <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{copy.hearExample}</span>
           </button>
-          {isSpeechSupported() && (
-            <button
-              type="button"
-              onClick={onReadAloud}
-              className="inline-flex items-center gap-1 rounded-full border border-purple-300 bg-purple-50 px-2.5 py-1.5 text-xs font-extrabold text-purple-800 hover:bg-purple-100 cursor-pointer"
-            >
-              <span aria-hidden="true">🗣️</span>
-              <span>{copy.readAloud}</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={onClose}

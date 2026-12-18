@@ -73,6 +73,7 @@ export class BandAudioEngine {
     {};
   private percussion: PercussionVoices | null = null;
   private countInWoodblock: Tone.MembraneSynth | null = null;
+  private uiChimeSynth: Tone.PolySynth | null = null;
   private disposables: Array<{ dispose: () => void }> = [];
   private lastVoiceTime: Record<string, number> = {};
   private lastSong: BandSong | null = null;
@@ -100,6 +101,14 @@ export class BandAudioEngine {
     }).connect(countInFilter);
     this.countInWoodblock = countInWoodblock;
     this.disposables.push(countInFilter, countInWoodblock);
+
+    const uiChimeTrim = new Tone.Volume(-5).connect(master);
+    const uiChimeSynth = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'sine' },
+      envelope: { attack: 0.004, decay: 0.24, sustain: 0.0, release: 0.18 },
+    }).connect(uiChimeTrim);
+    this.uiChimeSynth = uiChimeSynth;
+    this.disposables.push(uiChimeTrim, uiChimeSynth);
 
     for (const id of ALL_INSTRUMENT_IDS) {
       const channel = new Tone.Volume(0).connect(master);
@@ -744,6 +753,21 @@ export class BandAudioEngine {
     return this.isRecording;
   }
 
+  public async playUiChime(kind: 'step' | 'complete'): Promise<void> {
+    await this.unlockAudio();
+    if (!this.uiChimeSynth) return;
+    const t = this.safeVoiceTime('ui_chime');
+    if (kind === 'step') {
+      this.uiChimeSynth.triggerAttackRelease('C6', '16n', t, 0.55);
+      this.uiChimeSynth.triggerAttackRelease('G6', '16n', t + 0.08, 0.6);
+    } else {
+      this.uiChimeSynth.triggerAttackRelease('C6', '16n', t, 0.55);
+      this.uiChimeSynth.triggerAttackRelease('E6', '16n', t + 0.08, 0.55);
+      this.uiChimeSynth.triggerAttackRelease('G6', '16n', t + 0.16, 0.6);
+      this.uiChimeSynth.triggerAttackRelease('C7', '8n', t + 0.24, 0.65);
+    }
+  }
+
   public dispose(): void {
     this.stop();
     for (const node of this.disposables) {
@@ -754,6 +778,7 @@ export class BandAudioEngine {
     this.melodicSynths = {};
     this.percussion = null;
     this.countInWoodblock = null;
+    this.uiChimeSynth = null;
     this.masterVolume = null;
     this.recorder = null;
     this.isRecording = false;

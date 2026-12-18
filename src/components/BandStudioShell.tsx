@@ -3,6 +3,7 @@ import {
   Check,
   Clock,
   CopyPlus,
+  Download,
   Minus,
   Music2,
   Pencil,
@@ -14,6 +15,8 @@ import {
   Trophy,
   Volume2,
   VolumeX,
+  Wifi,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { I18N } from '../data/i18n';
@@ -48,7 +51,7 @@ import {
 } from '../utils/musicMath';
 import { JukeboxDrawer } from './JukeboxDrawer';
 import { ShareModal } from './ShareModal';
-import { missionReadAloudText, TourModal } from './TourModal';
+import { TourModal } from './TourModal';
 import { WelcomeNicknameModal } from './WelcomeNicknameModal';
 import {
   evaluateMissionSteps,
@@ -69,7 +72,7 @@ import {
   type TourProgressState,
 } from '../data/tour';
 import { LiveCoachBanner } from './LiveCoachBanner';
-import { playExampleNotes, speakText, stopExample, stopSpeaking } from '../utils/missionAudio';
+import { playExampleNotes, stopExample } from '../utils/missionAudio';
 import {
   buildAllInstrumentPatterns,
   buildTrackPatterns,
@@ -96,6 +99,11 @@ function createInitialHitCounts(): Record<InstrumentId, number> {
 }
 
 const NICKNAME_STORAGE_KEY = 'hk_band_lab_nickname';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 export function BandStudioShell() {
   const [locale, setLocale] = useState<Locale>(() => {
@@ -153,6 +161,42 @@ export function BandStudioShell() {
     createInitialHitCounts
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [installPrompt, setInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const handleAppInstalled = () => setInstallPrompt(null);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    try {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+    } finally {
+      setInstallPrompt(null);
+    }
+  };
 
   const songRef = useRef<BandSong>(song);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
@@ -388,6 +432,7 @@ export function BandStudioShell() {
     if (!activeMission || missionDone || nicknameModalOpen) return;
     if (!isMissionComplete(activeMission, missionCtx)) return;
     setMissionDone(true);
+    void bandAudio.playUiChime('complete');
     const prev = tourProgressRef.current;
     const nick = bandNickname.trim() || (locale === 'zh' ? '小樂手' : 'friend');
     const nextMission = getNextMission(
@@ -493,6 +538,34 @@ export function BandStudioShell() {
   const missionStatuses = activeMission
     ? evaluateMissionSteps(activeMission, missionCtx)
     : [];
+  const prevMissionStepsRef = useRef<{
+    missionId: string | null;
+    doneIds: string[];
+  }>({ missionId: null, doneIds: [] });
+
+  useEffect(() => {
+    if (!activeMission || nicknameModalOpen) {
+      prevMissionStepsRef.current = { missionId: null, doneIds: [] };
+      return;
+    }
+    const doneIds = missionStatuses.filter((s) => s.done).map((s) => s.step.id);
+    if (prevMissionStepsRef.current.missionId !== activeMission.id) {
+      prevMissionStepsRef.current = { missionId: activeMission.id, doneIds };
+      return;
+    }
+    const newlyDone = doneIds.filter(
+      (id) => !prevMissionStepsRef.current.doneIds.includes(id)
+    );
+    prevMissionStepsRef.current = { missionId: activeMission.id, doneIds };
+    if (
+      newlyDone.length > 0 &&
+      !missionDone &&
+      doneIds.length < missionStatuses.length
+    ) {
+      void bandAudio.playUiChime('step');
+    }
+  }, [activeMission, nicknameModalOpen, missionDone, missionStatuses]);
+
   const highlightTarget =
     activeMission && !missionDone
       ? getNextHighlight(activeMission, missionCtx)
@@ -645,7 +718,6 @@ export function BandStudioShell() {
 
   const handleCloseCoach = () => {
     stopExample();
-    stopSpeaking();
     setActiveMissionId(null);
     setMissionDone(false);
     setPlayLatched(false);
@@ -1120,6 +1192,7 @@ export function BandStudioShell() {
         locale={locale}
         song={song}
         nickname={bandNickname}
+        isOffline={!isOnline}
         onClose={() => setShareOpen(false)}
         onCopied={() => {
           showToast(I18N[locale].shareLinkCopied);
@@ -1205,9 +1278,6 @@ export function BandStudioShell() {
           }
           onHearExample={() =>
             playExampleNotes(activeMission.exampleNotes, activeMission.exampleScale)
-          }
-          onReadAloud={() =>
-            speakText(missionReadAloudText(activeMission, locale), locale)
           }
           onNextMission={() => {
             const next = getNextMission(
@@ -1397,6 +1467,44 @@ export function BandStudioShell() {
                   <Pencil className="h-3 w-3" aria-hidden="true" />
                   <span>{copy.editNickname}</span>
                 </button>
+              </div>
+
+              {/* Offline & Install */}
+              <div className="rounded-2xl border border-sky-200/80 bg-sky-50/70 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-extrabold text-slate-700">
+                    {copy.offlineInstallTitle}
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
+                      isOnline
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-amber-100 text-amber-900'
+                    }`}
+                  >
+                    {isOnline ? (
+                      <Wifi className="h-3 w-3" aria-hidden="true" />
+                    ) : (
+                      <WifiOff className="h-3 w-3" aria-hidden="true" />
+                    )}
+                    <span>
+                      {isOnline ? copy.offlineReadyBadge : copy.offlineActiveBadge}
+                    </span>
+                  </span>
+                </div>
+                {installPrompt && (
+                  <button
+                    type="button"
+                    onClick={() => void handleInstallApp()}
+                    className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-3 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-sky-600 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{copy.installApp}</span>
+                  </button>
+                )}
+                <p className="mt-2 text-[11px] font-semibold text-slate-500">
+                  {copy.iosInstallHint}
+                </p>
               </div>
 
               {/* Stage Backdrop Switcher */}

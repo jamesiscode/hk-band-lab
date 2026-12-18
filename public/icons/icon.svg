@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="sky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+    <linearGradient id="coral" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fb7185" />
+      <stop offset="100%" stop-color="#f43f5e" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fcd34d" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+  </defs>
+
+  <!-- Pastel Cream Backdrop -->
+  <rect width="512" height="512" rx="112" fill="#f7ebd8" />
+  <rect x="20" y="20" width="472" height="472" rx="96" fill="none" stroke="#38bdf8" stroke-width="14" opacity="0.35" />
+
+  <!-- Sky-blue Stage Circle -->
+  <circle cx="256" cy="256" r="184" fill="url(#sky)" />
+  <circle cx="256" cy="256" r="168" fill="#e0f2fe" opacity="0.22" />
+
+  <!-- Cheerful Musical Beamed Note -->
+  <g fill="#ffffff">
+    <ellipse cx="188" cy="316" rx="38" ry="28" transform="rotate(-18 188 316)" />
+    <ellipse cx="308" cy="292" rx="38" ry="28" transform="rotate(-18 308 292)" />
+    <rect x="210" y="160" width="22" height="156" rx="11" />
+    <rect x="330" y="138" width="22" height="154" rx="11" />
+    <path d="M210 164 L352 136 L352 174 L210 202 Z" />
+  </g>
+
+  <!-- Coral & Gold Accents (East-West Sparkle) -->
+  <circle cx="144" cy="158" r="24" fill="url(#coral)" />
+  <circle cx="372" cy="348" r="20" fill="url(#gold)" />
+  <path d="M372 110 L380 130 L400 138 L380 146 L372 166 L364 146 L344 138 L364 130 Z" fill="url(#gold)" />
+</svg>

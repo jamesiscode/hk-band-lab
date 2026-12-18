@@ -27,8 +27,6 @@ export interface StudioCopy {
   missionCompleteToast: string;
   levelCompleteToast: string;
   hearExample: string;
-  readAloud: string;
-  readShort: string;
   guideMe: string;
   startMission: string;
   activeMission: string;
@@ -115,6 +113,12 @@ export interface StudioCopy {
   stageSubtitle: string;
   emptyStageHint: string;
   notesCount: string;
+  offlineInstallTitle: string;
+  offlineReadyBadge: string;
+  offlineActiveBadge: string;
+  installApp: string;
+  iosInstallHint: string;
+  shareOfflineTip: string;
   categories: Record<InstrumentCategory, string>;
   shortNames: Record<InstrumentId, string>;
 }
@@ -142,8 +146,6 @@ export const I18N: Record<Locale, StudioCopy> = {
     missionCompleteToast: '🎉 {nickname}，任務完成：{mission}！',
     levelCompleteToast: '🏆 {nickname}，你完成了所有{level}任務！獲得{trophy}並解鎖{stage}！',
     hearExample: '聽範例',
-    readAloud: '朗讀',
-    readShort: '朗讀',
     guideMe: '帶我做',
     startMission: '開始任務',
     activeMission: '進行中',
@@ -233,6 +235,12 @@ export const I18N: Record<Locale, StudioCopy> = {
     stageSubtitle: '維多利亞港校園舞台',
     emptyStageHint: '舞台暫時沒有樂手，點擊下方小樂手邀請他們上台吧！',
     notesCount: '音符',
+    offlineInstallTitle: '離線使用與安裝',
+    offlineReadyBadge: '已就緒 — 無需 Wi-Fi 亦可使用',
+    offlineActiveBadge: '離線模式啟用中',
+    installApp: '安裝應用程式',
+    iosInstallHint: 'iPad / iPhone：點擊「分享」→「加入主畫面」',
+    shareOfflineTip: '離線提示：同學需先在 Wi-Fi 下開啟一次 HK Band Lab，才可離線掃描收聽。',
     categories: {
       percussion: '敲擊樂器',
       classroom: '課堂樂器',
@@ -273,8 +281,6 @@ export const I18N: Record<Locale, StudioCopy> = {
     missionCompleteToast: '🎉 Great job, {nickname}! Mission complete: {mission}!',
     levelCompleteToast: '🏆 {nickname}, all {level} missions done! You earned the {trophy} and unlocked {stage}!',
     hearExample: 'Hear Example',
-    readAloud: 'Read Aloud',
-    readShort: 'Read',
     guideMe: 'Guide Me',
     startMission: 'Start Mission',
     activeMission: 'In progress',
@@ -365,6 +371,12 @@ export const I18N: Record<Locale, StudioCopy> = {
     stageSubtitle: 'Victoria Harbour School Stage',
     emptyStageHint: 'Stage is quiet — tap any bandmate below to invite them on stage!',
     notesCount: 'notes',
+    offlineInstallTitle: 'Offline & Install',
+    offlineReadyBadge: 'Offline Ready — works without Wi-Fi',
+    offlineActiveBadge: 'Offline Mode Active',
+    installApp: 'Install App',
+    iosInstallHint: 'iPad/iPhone: Share -> Add to Home Screen',
+    shareOfflineTip: 'Offline tip: Classmates need HK Band Lab opened once on Wi-Fi first before scanning offline.',
     categories: {
       percussion: 'Percussion',
       classroom: 'Classroom',

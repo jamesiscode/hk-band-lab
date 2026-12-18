@@ -8,15 +8,10 @@ import {
   LEVEL_BY_ID,
   MISSION_LEVELS,
   TOTAL_MISSIONS,
-  type MissionDef,
   type MissionLevel,
 } from '../data/tour';
 import type { Locale, StageThemeId } from '../types/band';
-import {
-  isSpeechSupported,
-  playExampleNotes,
-  speakText,
-} from '../utils/missionAudio';
+import { playExampleNotes } from '../utils/missionAudio';
 
 export interface TourModalProps {
   open: boolean;
@@ -29,15 +24,6 @@ export interface TourModalProps {
   onClose: () => void;
   onStartMission: (missionId: string) => void;
   onVisitStage: (stageId: StageThemeId) => void;
-}
-
-export function missionReadAloudText(mission: MissionDef, locale: Locale): string {
-  const zh = locale === 'zh';
-  const stepWord = I18N[locale].stepWord;
-  const parts = mission.steps.map(
-    (s, i) => `${stepWord} ${i + 1}: ${zh ? s.zh : s.en}`
-  );
-  return `${zh ? mission.titleZh : mission.titleEn}. ${parts.join('. ')}`;
 }
 
 export function TourModal({
@@ -245,16 +231,6 @@ export function TourModal({
                     <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{copy.hearExample}</span>
                   </button>
-                  {isSpeechSupported() && (
-                    <button
-                      type="button"
-                      onClick={() => speakText(missionReadAloudText(m, locale), locale)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-purple-300 bg-purple-50 px-3 py-1.5 text-xs font-extrabold text-purple-800 hover:bg-purple-100"
-                    >
-                      <span aria-hidden="true">🗣️</span>
-                      <span>{copy.readShort}</span>
-                    </button>
-                  )}
                   {!done && (
                     <button
                       type="button"

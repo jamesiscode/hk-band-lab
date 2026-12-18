@@ -17,7 +17,17 @@ app.get("/api/health", (_req, res) => {
 
 const distDir = path.resolve("dist");
 if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
+  app.use(
+    express.static(distDir, {
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith("sw.js")) {
+          res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+        } else if (filePath.endsWith(".webmanifest")) {
+          res.setHeader("Content-Type", "application/manifest+json");
+        }
+      },
+    })
+  );
   app.get("*", (_req, res) => {
     res.sendFile(path.join(distDir, "index.html"));
   });
