@@ -13,6 +13,7 @@ import {
   Share2,
   Trash2,
   Trophy,
+  Users,
   Volume2,
   VolumeX,
   Wifi,
@@ -25,6 +26,7 @@ import {
   createStarterSong,
   HK_INSTRUMENTS,
   INSTRUMENT_BY_ID,
+  STARTER_DUO_IDS,
 } from '../data/instruments';
 import {
   HK_STAGE_LOCALES,
@@ -779,6 +781,73 @@ export function BandStudioShell() {
     }
   };
 
+  const handleToggleFullBand = () => {
+    const isFullBand = enabledCount === HK_INSTRUMENTS.length;
+    const nickPrefix = bandNickname ? `${bandNickname} · ` : '';
+
+    if (!isFullBand) {
+      const newlyInvitedCount = HK_INSTRUMENTS.filter(
+        (inst) => !song.tracks[inst.id].enabled
+      ).length;
+      if (newlyInvitedCount > 0) {
+        setExtraInvites((n) => n + newlyInvitedCount);
+      }
+      const companions = presetCompanionsRef.current;
+      setSong((prev) => {
+        const limit = getEffectiveTotalSteps(prev);
+        const nextTracks = { ...prev.tracks };
+        for (const inst of HK_INSTRUMENTS) {
+          const track = prev.tracks[inst.id];
+          const hasNotes = Object.values(track.pattern).some(
+            (rows) => rows.length > 0
+          );
+          let pattern = track.pattern;
+          const companion = companions?.[inst.id];
+          if (!hasNotes && companion) {
+            pattern = {};
+            for (const [stepKey, rows] of Object.entries(companion)) {
+              if (Number(stepKey) < limit && rows.length > 0) {
+                pattern[Number(stepKey)] = [...rows];
+              }
+            }
+          }
+          nextTracks[inst.id] = {
+            ...track,
+            enabled: true,
+            muted: track.enabled ? track.muted : false,
+            pattern,
+          };
+        }
+        return {
+          ...prev,
+          tracks: nextTracks,
+        };
+      });
+      void bandAudio.playUiChime('complete');
+      showToast(`🎉 ${nickPrefix}${copy.fullBandToast}`);
+    } else {
+      setSong((prev) => {
+        const nextTracks = { ...prev.tracks };
+        for (const inst of HK_INSTRUMENTS) {
+          const track = prev.tracks[inst.id];
+          nextTracks[inst.id] = {
+            ...track,
+            enabled: STARTER_DUO_IDS.includes(inst.id),
+          };
+        }
+        return {
+          ...prev,
+          tracks: nextTracks,
+        };
+      });
+      if (!STARTER_DUO_IDS.includes(selectedInstrument)) {
+        setSelectedInstrument('chinese_drum');
+      }
+      void bandAudio.playUiChime('step');
+      showToast(`🎸 ${nickPrefix}${copy.resetToTwoToast}`);
+    }
+  };
+
   const handleBpmChange = (nextBpm: number) => {
     const clampedBpm = Math.max(60, Math.min(180, nextBpm));
     setSong((prev) => {
@@ -1320,8 +1389,8 @@ export function BandStudioShell() {
       {/* Unified Tap-to-Invite Band Dock + Circular-Dot Music Sheet */}
       <section className="shrink-0 border-t border-slate-100 bg-[#fafaf8] px-3 pb-4 pt-2.5 sm:px-6 sm:pb-5">
         <div className="mx-auto max-w-7xl 2xl:max-w-[1480px] space-y-2.5 2xl:space-y-3">
-          {/* 10-Character Horizontal Tap-to-Invite Dock */}
-          <div className="flex items-center gap-2 2xl:gap-2.5 overflow-x-auto pb-1.5 pt-0.5 sheet-scrollbar lg:justify-center">
+          {/* 10-Character Horizontal Tap-to-Invite Dock + Full Band Smart Toggle */}
+          <div className="flex items-center gap-1.5 xl:gap-2 2xl:gap-2.5 overflow-x-auto pb-1.5 pt-0.5 sheet-scrollbar lg:justify-center">
             {HK_INSTRUMENTS.map((inst) => {
               const isEnabled = song.tracks[inst.id].enabled;
               const isSelected = isEnabled && selectedInstrument === inst.id;
@@ -1341,7 +1410,7 @@ export function BandStudioShell() {
                         ? copy.shortNames[inst.id]
                         : `${copy.inviteToStage}: ${copy.shortNames[inst.id]}`
                     }
-                    className={`${pulse(highlightTarget === inst.id)}peer flex w-[72px] sm:w-20 2xl:w-[86px] flex-col items-center gap-1 rounded-2xl border-2 px-1.5 py-2 transition-all cursor-pointer active:scale-95 ${
+                    className={`${pulse(highlightTarget === inst.id)}peer flex w-[68px] sm:w-[74px] xl:w-20 2xl:w-[86px] flex-col items-center gap-1 rounded-2xl border-2 px-1.5 py-2 transition-all cursor-pointer active:scale-95 ${
                       isEnabled
                         ? isSelected
                           ? 'bg-white shadow-md'
@@ -1399,6 +1468,50 @@ export function BandStudioShell() {
                 </div>
               );
             })}
+
+            <div
+              aria-hidden="true"
+              className="mx-0.5 h-12 w-px shrink-0 bg-slate-200/90"
+            />
+
+            <div className="shrink-0 pt-1.5">
+              {(() => {
+                const isFullBand = enabledCount === HK_INSTRUMENTS.length;
+                const label = isFullBand ? copy.resetToTwo : copy.fullBand;
+                const tooltip = isFullBand
+                  ? copy.resetToTwoTooltip
+                  : copy.fullBandTooltip;
+                return (
+                  <button
+                    type="button"
+                    onClick={handleToggleFullBand}
+                    aria-pressed={isFullBand}
+                    aria-label={tooltip}
+                    title={tooltip}
+                    className={`flex h-[78px] w-[76px] sm:h-[82px] sm:w-[82px] xl:w-[88px] 2xl:w-[94px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 px-1.5 py-2 transition-all cursor-pointer active:scale-95 ${
+                      isFullBand
+                        ? 'border-amber-300 bg-amber-50 text-amber-900 shadow-xs hover:border-amber-400 hover:bg-amber-100'
+                        : 'border-rose-300 bg-gradient-to-b from-rose-500 to-amber-400 text-white shadow-sm hover:brightness-105'
+                    }`}
+                  >
+                    <span
+                      className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                        isFullBand ? 'bg-amber-200/70 text-amber-900' : 'bg-white/25 text-white'
+                      }`}
+                    >
+                      {isFullBand ? (
+                        <RotateCcw className="h-5 w-5 stroke-[2.25]" aria-hidden="true" />
+                      ) : (
+                        <Users className="h-5 w-5 stroke-[2.25]" aria-hidden="true" />
+                      )}
+                    </span>
+                    <span className="w-full truncate text-center text-[11px] font-extrabold leading-tight">
+                      {label}
+                    </span>
+                  </button>
+                );
+              })()}
+            </div>
           </div>
 
           {/* Flat Circular-Dot Rhythm Grid */}

@@ -1,5 +1,10 @@
 import type { BandSong, InstrumentDef, InstrumentId, TrackState } from '../types/band';
 
+export const STARTER_DUO_IDS: readonly InstrumentId[] = [
+  'chinese_drum',
+  'guzheng',
+];
+
 export const HK_INSTRUMENTS: InstrumentDef[] = [
   {
     id: 'woodblock',

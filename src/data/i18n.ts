@@ -93,6 +93,12 @@ export interface StudioCopy {
   jukebox: string;
   inviteToStage: string;
   removeFromStage: string;
+  fullBand: string;
+  fullBandTooltip: string;
+  fullBandToast: string;
+  resetToTwo: string;
+  resetToTwoTooltip: string;
+  resetToTwoToast: string;
   countIn: string;
   countInOn: string;
   countInOff: string;
@@ -215,6 +221,12 @@ export const I18N: Record<Locale, StudioCopy> = {
     jukebox: '音樂庫',
     inviteToStage: '邀請上台',
     removeFromStage: '暫離舞台',
+    fullBand: '全團登場',
+    fullBandTooltip: '邀請全部 10 位樂手登場',
+    fullBandToast: '全體 10 位樂手已登台！',
+    resetToTwo: '回歸二人組',
+    resetToTwoTooltip: '返回預設二人組',
+    resetToTwoToast: '已回歸 2 人預設樂隊！',
     countIn: '預備拍',
     countInOn: '預備拍：開（播放前數拍）',
     countInOff: '預備拍：關',
@@ -351,6 +363,12 @@ export const I18N: Record<Locale, StudioCopy> = {
     jukebox: 'Jukebox',
     inviteToStage: 'Invite to stage',
     removeFromStage: 'Send off stage',
+    fullBand: 'Full Band',
+    fullBandTooltip: 'Invite all 10 band members',
+    fullBandToast: 'All 10 band members are on stage!',
+    resetToTwo: 'Reset to 2',
+    resetToTwoTooltip: 'Return to starter duo',
+    resetToTwoToast: 'Back to the 2-piece starter band!',
     countIn: 'Count',
     countInOn: 'Count-In: ON',
     countInOff: 'Count-In: OFF',
