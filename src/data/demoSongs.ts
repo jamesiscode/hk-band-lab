@@ -1,6 +1,6 @@
-import type { InstrumentId, ScaleId, TimeSignatureId } from '../types/band';
+import type { InstrumentId, ScaleId, StageThemeId, TimeSignatureId } from '../types/band';
 
-export type StageId = 'harbour' | 'nightmarket' | 'tram' | 'fireworks';
+export type StageId = StageThemeId;
 export type PresetCategory = 'cantonese' | 'chinese' | 'western' | 'celebration';
 
 export interface MusicPreset {
@@ -113,20 +113,20 @@ const classic = (s: Spec): MusicPreset => {
 const CLASSICS: Spec[] = [
   { id: 'falling_rain', en: 'Raining Heavily', zh: '落雨大', category: 'cantonese', ts: '2/4', scale: 'pentatonic', bpm: 96, stage: 'nightmarket', pat: duo(rep([0, 4, 8, 12]), rep([2, 6, 10, 14]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12])) },
   { id: 'moonlight', en: 'Moonlight Moonlight', zh: '月光光', category: 'cantonese', ts: '4/4', scale: 'pentatonic', bpm: 88, stage: 'harbour', pat: duo(rep([0, 8]), rep([4, 12]), rep([0, 8]), rep([0, 2, 4, 6, 8, 10, 12, 14])) },
-  { id: 'purple_bamboo', en: 'Purple Bamboo Melody', zh: '紫竹調', category: 'cantonese', ts: '2/4', scale: 'pentatonic', bpm: 108, stage: 'tram', pat: duo(rep([0, 6, 8, 14]), rep([4, 12]), [0, 16], rep([0, 3, 4, 7, 8, 11, 12, 15])) },
+  { id: 'purple_bamboo', en: 'Purple Bamboo Melody', zh: '紫竹調', category: 'cantonese', ts: '2/4', scale: 'pentatonic', bpm: 108, stage: 'nanlian', pat: duo(rep([0, 6, 8, 14]), rep([4, 12]), [0, 16], rep([0, 3, 4, 7, 8, 11, 12, 15])) },
   { id: 'pai_pai_cho', en: 'Sit in a Row', zh: '排排坐', category: 'cantonese', ts: '2/4', scale: 'pentatonic', bpm: 104, stage: 'nightmarket', pat: duo(rep([0, 4, 8, 12]), rep([2, 6, 10, 14]), [8, 24], rep([0, 1, 4, 5, 8, 9, 12, 13])) },
-  { id: 'flower_drum', en: 'Fengyang Flower Drum', zh: '鳳陽花鼓', category: 'chinese', ts: '2/4', scale: 'pentatonic', bpm: 112, stage: 'fireworks', pat: duo(rep([0, 2, 4, 6, 8, 10, 12, 14]), rep([1, 5, 9, 13]), [0, 16], rep([0, 4, 6, 8, 12, 14])) },
-  { id: 'jasmine_flower', en: 'Jasmine Flower', zh: '茉莉花', category: 'chinese', ts: '4/4', scale: 'pentatonic', bpm: 92, stage: 'harbour', pat: duo(rep([0, 8]), rep([4, 12]), rep([0, 8]), rep([0, 2, 3, 4, 6, 8, 10, 11, 12, 14])) },
-  { id: 'kangding', en: 'Kangding Love Song', zh: '康定情歌', category: 'chinese', ts: '2/4', scale: 'pentatonic', bpm: 106, stage: 'harbour', pat: duo(rep([0, 6, 8, 14]), rep([2, 10]), rep([0, 8]), rep([0, 2, 3, 4, 8, 10, 11, 12])) },
-  { id: 'plum_blossom', en: 'Seeking Plum in Snow', zh: '踏雪尋梅', category: 'chinese', ts: '2/4', scale: 'pentatonic', bpm: 100, stage: 'tram', pat: duo(rep([0, 4, 8, 12]), rep([2, 10]), [0, 16], rep([0, 2, 4, 6, 7, 8, 10, 12])) },
+  { id: 'flower_drum', en: 'Fengyang Flower Drum', zh: '鳳陽花鼓', category: 'chinese', ts: '2/4', scale: 'pentatonic', bpm: 112, stage: 'shatin', pat: duo(rep([0, 2, 4, 6, 8, 10, 12, 14]), rep([1, 5, 9, 13]), [0, 16], rep([0, 4, 6, 8, 12, 14])) },
+  { id: 'jasmine_flower', en: 'Jasmine Flower', zh: '茉莉花', category: 'chinese', ts: '4/4', scale: 'pentatonic', bpm: 92, stage: 'nanlian', pat: duo(rep([0, 8]), rep([4, 12]), rep([0, 8]), rep([0, 2, 3, 4, 6, 8, 10, 11, 12, 14])) },
+  { id: 'kangding', en: 'Kangding Love Song', zh: '康定情歌', category: 'chinese', ts: '2/4', scale: 'pentatonic', bpm: 106, stage: 'ngongping', pat: duo(rep([0, 6, 8, 14]), rep([2, 10]), rep([0, 8]), rep([0, 2, 3, 4, 8, 10, 11, 12])) },
+  { id: 'plum_blossom', en: 'Seeking Plum in Snow', zh: '踏雪尋梅', category: 'chinese', ts: '2/4', scale: 'pentatonic', bpm: 100, stage: 'ngongping', pat: duo(rep([0, 4, 8, 12]), rep([2, 10]), [0, 16], rep([0, 2, 4, 6, 7, 8, 10, 12])) },
   { id: 'two_tigers', en: 'Two Tigers', zh: '兩隻老虎', category: 'western', ts: '4/4', scale: 'major', bpm: 112, stage: 'tram', pat: duo(rep([0, 8]), rep([4, 12]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12, 14])) },
   { id: 'twinkle_star', en: 'Twinkle Twinkle Little Star', zh: '小星星', category: 'western', ts: '4/4', scale: 'major', bpm: 96, stage: 'fireworks', pat: duo(rep([0, 8]), rep([4, 12]), rep([0, 8]), rep([0, 2, 4, 6, 8, 10, 12, 14])) },
-  { id: 'london_bridge', en: 'London Bridge', zh: '倫敦橋', category: 'western', ts: '4/4', scale: 'major', bpm: 104, stage: 'harbour', pat: duo(rep([0, 6, 8, 14]), rep([4, 12]), [0, 16], rep([0, 3, 4, 6, 8, 10, 12, 14])) },
-  { id: 'mary_lamb', en: 'Mary Had a Little Lamb', zh: '瑪莉有隻小綿羊', category: 'western', ts: '4/4', scale: 'major', bpm: 100, stage: 'tram', pat: duo(rep([0, 8]), rep([4, 12]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12])) },
+  { id: 'london_bridge', en: 'London Bridge', zh: '倫敦橋', category: 'western', ts: '4/4', scale: 'major', bpm: 104, stage: 'oceanpark', pat: duo(rep([0, 6, 8, 14]), rep([4, 12]), [0, 16], rep([0, 3, 4, 6, 8, 10, 12, 14])) },
+  { id: 'mary_lamb', en: 'Mary Had a Little Lamb', zh: '瑪莉有隻小綿羊', category: 'western', ts: '4/4', scale: 'major', bpm: 100, stage: 'oceanpark', pat: duo(rep([0, 8]), rep([4, 12]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12])) },
   { id: 'ode_to_joy', en: 'Ode to Joy', zh: '快樂頌', category: 'celebration', ts: '4/4', scale: 'major', bpm: 116, stage: 'fireworks', pat: duo(rep([0, 4, 8, 12]), rep([2, 6, 10, 14]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12, 14])) },
   { id: 'jingle_bells', en: 'Jingle Bells', zh: '鈴兒響叮噹', category: 'celebration', ts: '4/4', scale: 'major', bpm: 120, stage: 'tram', pat: duo(rep([0, 8]), rep([4, 12]), [], rep([0, 2, 4, 8, 10, 12, 14])) },
-  { id: 'row_boat', en: 'Row, Row, Row Your Boat', zh: '搖小船', category: 'celebration', ts: '6/8', scale: 'major', bpm: 90, stage: 'harbour', pat: duo(rep([0, 6, 12]), rep([3, 9]), rep([0, 6]), rep([0, 3, 6, 8, 9, 12, 14])) },
-  { id: 'auld_lang_syne', en: 'Auld Lang Syne', zh: '友誼萬歲', category: 'celebration', ts: '4/4', scale: 'major', bpm: 84, stage: 'fireworks', pat: WALTZ_LIKE },
+  { id: 'row_boat', en: 'Row, Row, Row Your Boat', zh: '搖小船', category: 'celebration', ts: '6/8', scale: 'major', bpm: 90, stage: 'starferry', pat: duo(rep([0, 6, 12]), rep([3, 9]), rep([0, 6]), rep([0, 3, 6, 8, 9, 12, 14])) },
+  { id: 'auld_lang_syne', en: 'Auld Lang Syne', zh: '友誼萬歲', category: 'celebration', ts: '4/4', scale: 'major', bpm: 84, stage: 'taio', pat: WALTZ_LIKE },
 ];
 
 export const CLASSIC_DESC = {
@@ -218,7 +218,7 @@ const LABS: LabSpec[] = [
     ts: '4/4',
     scale: 'pentatonic',
     bpm: 94,
-    stage: 'nightmarket',
+    stage: 'shatin',
     pat: duo(rep([0, 6, 8]), rep([4, 12, 14]), [0, 16], rep([0, 3, 4, 7, 8, 11, 12])),
     bandMelodies: {
       dizi: mel('E5 . D5 C5 A4 . G4 . E4 G4 A4 C5 D5 . . . E5 . D5 C5 A4 . C5 D5 E5 D5 C5 A4 G4 . . .'),
@@ -239,7 +239,7 @@ const LABS: LabSpec[] = [
     ts: '4/4',
     scale: 'major',
     bpm: 102,
-    stage: 'harbour',
+    stage: 'starferry',
     pat: duo(rep([0, 6, 8, 14]), rep([4, 12]), rep([0, 8]), rep([2, 4, 7, 10, 12, 15])),
     bandMelodies: {
       piano_melodica: mel('E4 . G4 . C5 . B4 A4 G4 . E4 . F4 . D4 . E4 . G4 . A4 . G4 F4 E4 . D4 . C4 . . .'),
@@ -279,7 +279,7 @@ const LABS: LabSpec[] = [
     ts: '4/4',
     scale: 'pentatonic',
     bpm: 86,
-    stage: 'harbour',
+    stage: 'nanlian',
     pat: duo([0, 16], [8, 24], rep([0, 8]), rep([0, 2, 5, 6, 8, 10, 13, 14])),
     bandMelodies: {
       dizi: mel('E5 . D5 . C5 . A4 . G4 . . . . . . . E5 . D5 . C5 . D5 . E5 . . . . . . .'),
@@ -298,7 +298,7 @@ const LABS: LabSpec[] = [
     ts: '2/4',
     scale: 'major',
     bpm: 124,
-    stage: 'tram',
+    stage: 'oceanpark',
     pat: duo(rep([0, 4, 8, 12]), rep([2, 6, 10, 14]), rep([1, 5, 9, 13]), rep([0, 1, 3, 4, 6, 8, 9, 11, 12, 14])),
     bandMelodies: {
       recorder: mel('G4 E4 G4 E4 A4 G4 E4 . F4 D4 F4 D4 G4 F4 E4 . G4 E4 G4 C5 B4 A4 G4 . F4 E4 D4 E4 C4 . . .'),
@@ -340,7 +340,7 @@ const LABS: LabSpec[] = [
     ts: '2/4',
     scale: 'pentatonic',
     bpm: 116,
-    stage: 'nightmarket',
+    stage: 'ngongping',
     pat: duo(rep([0, 3, 8, 11]), rep([4, 6, 12, 14]), [0, 16], rep([0, 2, 4, 7, 8, 10, 12, 15])),
     bandMelodies: {
       erhu: mel('A4 . G4 A4 C5 . A4 . G4 E4 D4 E4 G4 . . . A4 . C5 D5 E5 . D5 C5 A4 G4 E4 D4 C4 . . .'),
@@ -361,7 +361,7 @@ const LABS: LabSpec[] = [
     ts: '6/8',
     scale: 'major',
     bpm: 80,
-    stage: 'harbour',
+    stage: 'taio',
     pat: duo(rep([0, 6]), rep([3, 9]), rep([0, 6, 12]), rep([0, 3, 6, 9, 12])),
     bandMelodies: {
       recorder: mel('E4 . . G4 . . F4 . E4 D4 . . C4 . . E4 . . G4 . . . . . A4 . G4 F4 . . E4 .'),

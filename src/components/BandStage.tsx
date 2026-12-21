@@ -1,4 +1,5 @@
-import { Check, Trophy, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, Lock, MapPin, Trophy, X } from 'lucide-react';
 import { I18N } from '../data/i18n';
 import { HK_INSTRUMENTS } from '../data/instruments';
 import { HK_STAGE_LOCALES, STAGE_LOCALE_BY_ID } from '../data/locales';
@@ -73,6 +74,35 @@ function FullBandStage({
   highlightTarget,
 }: FullBandStageProps) {
   const copy = I18N[locale];
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      if (
+        pickerRef.current &&
+        event.target instanceof Node &&
+        !pickerRef.current.contains(event.target)
+      ) {
+        setPickerOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [pickerOpen]);
+
   const enabledInstruments = HK_INSTRUMENTS.filter(
     (inst) => song.tracks[inst.id].enabled
   );
@@ -281,65 +311,139 @@ function FullBandStage({
             <span className="truncate">{stageBadge}</span>
           </span>
         )}
-        <div
-          role="group"
-          aria-label={copy.stageBackdrop}
-          className="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-1 rounded-full border border-white/80 bg-white/90 p-1 shadow-md backdrop-blur-sm"
-        >
-          {HK_STAGE_LOCALES.map((loc) => {
-            const isUnlocked = unlockedLocales.includes(loc.id);
-            const isCurrent = loc.id === stageTheme;
-            const isActiveUnlocked = isCurrent && isUnlocked;
-            const shortLabel = locale === 'zh' ? loc.shortZh : loc.shortEn;
-            const fullLabel = locale === 'zh' ? loc.nameZh : loc.nameEn;
+        <div ref={pickerRef} className="pointer-events-auto relative flex flex-col items-center">
+          <button
+            type="button"
+            onClick={() => setPickerOpen((prev) => !prev)}
+            aria-expanded={pickerOpen}
+            aria-haspopup="dialog"
+            aria-label={`${copy.stageBackdrop}: ${locale === 'zh' ? currentStageLocale.nameZh : currentStageLocale.nameEn}`}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/85 bg-white/92 px-3 py-1.5 text-xs font-extrabold text-slate-800 shadow-md backdrop-blur-sm transition-all hover:bg-white active:scale-95 cursor-pointer"
+          >
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+            <span aria-hidden="true">{currentStageLocale.emoji}</span>
+            <span className="max-w-[160px] truncate sm:max-w-[220px]">
+              {locale === 'zh' ? currentStageLocale.nameZh : currentStageLocale.nameEn}
+            </span>
+            <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+              {unlockedLocales.length}/{HK_STAGE_LOCALES.length}
+            </span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform duration-150 ${
+                pickerOpen ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </button>
 
-            return (
-              <button
-                key={loc.id}
-                type="button"
-                onClick={() => onSelectStage(loc.id)}
-                aria-pressed={isActiveUnlocked}
-                title={
-                  isUnlocked
-                    ? `${fullLabel} (${copy.unlockedLabel})`
-                    : `${fullLabel} (${copy.lockedLabel})`
-                }
-                aria-label={
-                  isUnlocked
-                    ? `${fullLabel} (${copy.unlockedLabel})`
-                    : `${fullLabel} (${copy.lockedLabel})`
-                }
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold transition-all cursor-pointer ${
-                  isUnlocked
-                    ? isActiveUnlocked
-                      ? 'bg-amber-400 text-slate-900 shadow-xs'
-                      : 'text-slate-700 hover:bg-amber-50 hover:text-slate-900'
-                    : 'bg-slate-100/80 text-slate-400 opacity-65 hover:opacity-90'
-                }`}
-              >
-                <span aria-hidden="true">{loc.emoji}</span>
-                <span
-                  className={
-                    isActiveUnlocked ? 'inline' : 'hidden sm:inline'
-                  }
-                >
-                  {shortLabel}
-                </span>
-                {isUnlocked ? (
-                  <Check
-                    className={`h-3 w-3 shrink-0 ${
-                      isActiveUnlocked ? 'text-slate-900' : 'text-emerald-600'
-                    }`}
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <span className="text-[11px] leading-none" aria-hidden="true">
-                    🔒
+          {pickerOpen && (
+            <div
+              role="dialog"
+              aria-label={copy.pickerHeader}
+              className="anim-clue-pop mt-2 w-[min(92vw,34rem)] rounded-2xl border border-amber-200 bg-white/97 p-3 shadow-2xl backdrop-blur-md"
+            >
+              <div className="mb-2 flex items-center justify-between gap-2 px-1">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+                  <MapPin className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                  <span>{copy.pickerHeader}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800 border border-emerald-200/80">
+                    {unlockedLocales.length}/{HK_STAGE_LOCALES.length} {copy.unlockedLabel}
                   </span>
-                )}
-              </button>
-            );
-          })}
+                  <button
+                    type="button"
+                    onClick={() => setPickerOpen(false)}
+                    aria-label={copy.close}
+                    className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid max-h-[56dvh] grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
+                {HK_STAGE_LOCALES.map((loc) => {
+                  const isUnlocked = unlockedLocales.includes(loc.id);
+                  const isCurrent = loc.id === stageTheme;
+                  const primaryTitle = locale === 'zh' ? loc.nameZh : loc.nameEn;
+                  const secondaryTitle = locale === 'zh' ? loc.nameEn : loc.nameZh;
+                  const regionLabel = locale === 'zh' ? loc.regionZh : loc.regionEn;
+                  const clueText = locale === 'zh' ? loc.clueZh : loc.clueEn;
+
+                  return (
+                    <button
+                      key={loc.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectStage(loc.id);
+                        setPickerOpen(false);
+                      }}
+                      aria-pressed={isCurrent && isUnlocked}
+                      aria-label={
+                        isUnlocked
+                          ? `${primaryTitle} (${copy.unlockedLabel})`
+                          : `${primaryTitle} (${copy.lockedLabel})`
+                      }
+                      className={`group flex flex-col items-start gap-1 rounded-xl border p-2 text-left transition-all cursor-pointer ${
+                        isCurrent
+                          ? isUnlocked
+                            ? 'border-amber-400 bg-amber-50 shadow-xs ring-1 ring-amber-300'
+                            : 'border-amber-300 bg-amber-50/70'
+                          : isUnlocked
+                            ? 'border-slate-200 bg-white hover:border-amber-300 hover:bg-amber-50/50'
+                            : 'border-dashed border-slate-200 bg-slate-50/85 opacity-80 hover:opacity-100 hover:border-amber-200'
+                      }`}
+                    >
+                      <div className="flex w-full items-start justify-between gap-1.5">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="shrink-0 text-base leading-none" aria-hidden="true">
+                            {loc.emoji}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate text-[11px] font-extrabold leading-tight text-slate-900">
+                              {primaryTitle}
+                            </div>
+                            <div className="truncate text-[10px] font-semibold leading-tight text-slate-400">
+                              {secondaryTitle}
+                            </div>
+                          </div>
+                        </div>
+                        {isUnlocked ? (
+                          isCurrent ? (
+                            <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-400 text-slate-900">
+                              <Check className="h-2.5 w-2.5 stroke-[3]" aria-hidden="true" />
+                            </span>
+                          ) : (
+                            <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                          )
+                        ) : (
+                          <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                        )}
+                      </div>
+
+                      <div className="flex w-full flex-wrap items-center gap-1">
+                        <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-extrabold text-slate-600">
+                          {regionLabel}
+                        </span>
+                        {isUnlocked && (
+                          <span className="truncate rounded-full bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
+                            {locale === 'zh' ? loc.unlockBadgeZh : loc.unlockBadgeEn}
+                          </span>
+                        )}
+                      </div>
+
+                      {!isUnlocked && (
+                        <p className="line-clamp-2 text-[10px] font-semibold leading-snug text-slate-500">
+                          {clueText}
+                        </p>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Jukebox Guest Performance Pass Pill */}

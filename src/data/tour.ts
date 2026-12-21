@@ -1,7 +1,9 @@
 import type { BandSong, InstrumentId, ScaleId, StageThemeId } from '../types/band';
 import { getEffectiveTotalSteps } from '../utils/musicMath';
 import {
+  getJourneyUnlockedStages,
   loadClassicSongsPlayed,
+  loadJourneyProgress,
   loadUnlockedLocales,
   saveClassicSongsPlayed,
   saveUnlockedLocales,
@@ -443,12 +445,17 @@ export function saveSyncedTourState(
     completedMissionIds: MISSIONS.map((m) => m.id).filter((id) => validIds.includes(id)),
     classicSongsPlayed: Array.from(new Set(tour.classicSongsPlayed)),
   };
-  // Previously unlocked stages stay unlocked; completed tiers add theirs.
+  // Previously unlocked stages stay unlocked; completed tiers and journey milestones add theirs.
+  const journeyUnlocked = getJourneyUnlockedStages(
+    loadJourneyProgress(),
+    normalizedTour.completedMissionIds.length
+  );
   const normalizedLocales = Array.from(
     new Set<StageThemeId>([
       'harbour',
       ...unlockedLocales,
       ...getLevelUnlockedStages(normalizedTour.completedMissionIds),
+      ...journeyUnlocked,
     ])
   );
   try {

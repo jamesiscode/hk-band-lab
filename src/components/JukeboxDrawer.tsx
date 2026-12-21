@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { X } from 'lucide-react';
+import { Lock, X } from 'lucide-react';
 import {
   CLASSIC_PRESETS,
   CREATIVE_LAB_PRESETS,
   type MusicPreset,
   type PresetCategory,
 } from '../data/demoSongs';
-import type { Locale } from '../types/band';
+import { STAGE_LOCALE_BY_ID } from '../data/locales';
+import type { Locale, StageThemeId } from '../types/band';
 
 const TAG_NAMES: Record<string, { en: string; zh: string }> = {
   dizi: { en: 'Dizi', zh: '笛子' },
@@ -35,11 +36,19 @@ interface Props {
   open: boolean;
   locale: Locale;
   currentId: string | null;
+  unlockedLocales: StageThemeId[];
   onClose: () => void;
   onSelect: (preset: MusicPreset) => void;
 }
 
-export function JukeboxDrawer({ open, locale, currentId, onClose, onSelect }: Props) {
+export function JukeboxDrawer({
+  open,
+  locale,
+  currentId,
+  unlockedLocales,
+  onClose,
+  onSelect,
+}: Props) {
   const [tab, setTab] = useState<'classic' | 'creative_lab'>('classic');
   const [cat, setCat] = useState<PresetCategory | 'all'>('all');
   if (!open) return null;
@@ -89,38 +98,60 @@ export function JukeboxDrawer({ open, locale, currentId, onClose, onSelect }: Pr
         )}
 
         <ul className="flex-1 space-y-2 overflow-y-auto p-4">
-          {list.map((p) => (
-            <li key={p.id}>
-              <button
-                type="button"
-                onClick={() => onSelect(p)}
-                className={`w-full rounded-2xl border p-3 text-left transition-colors cursor-pointer hover:bg-amber-50 ${
-                  currentId === p.id ? 'border-amber-400 bg-amber-50' : 'border-slate-200 bg-white'
-                }`}
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-sm font-extrabold text-slate-900">
-                    《{p.title.zh}》 <span className="text-xs font-semibold text-slate-500">{p.title.en}</span>
-                  </span>
-                  <span className="shrink-0 text-[11px] font-bold text-slate-400">
-                    {p.defaultBpm} BPM · {p.timeSignature}
-                  </span>
-                </div>
-                {p.type === 'creative_lab' && (
-                  <>
-                    <div className="mt-1.5 flex flex-wrap gap-1">
-                      {p.featuredInstruments?.map((t) => (
-                        <span key={t} className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">
-                          {TAG_NAMES[t] ? (zh ? TAG_NAMES[t].zh : TAG_NAMES[t].en) : t}
-                        </span>
-                      ))}
-                    </div>
-                    <p className="mt-1 text-xs font-semibold text-slate-500">{zh ? p.description?.zh : p.description?.en}</p>
-                  </>
-                )}
-              </button>
-            </li>
-          ))}
+          {list.map((p) => {
+            const stageDef = STAGE_LOCALE_BY_ID[p.recommendedStage];
+            const stageUnlocked = unlockedLocales.includes(p.recommendedStage);
+            return (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(p)}
+                  className={`w-full rounded-2xl border p-3 text-left transition-colors cursor-pointer hover:bg-amber-50 ${
+                    currentId === p.id ? 'border-amber-400 bg-amber-50' : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-sm font-extrabold text-slate-900">
+                      《{p.title.zh}》 <span className="text-xs font-semibold text-slate-500">{p.title.en}</span>
+                    </span>
+                    <span className="shrink-0 text-[11px] font-bold text-slate-400">
+                      {p.defaultBpm} BPM · {p.timeSignature}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                        stageUnlocked
+                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80'
+                          : 'bg-amber-50 text-amber-800 border border-amber-200/80'
+                      }`}
+                    >
+                      <span aria-hidden="true">{stageDef.emoji}</span>
+                      <span>{zh ? stageDef.shortZh : stageDef.shortEn}</span>
+                      {!stageUnlocked && <Lock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />}
+                    </span>
+                    {!stageUnlocked && (
+                      <span className="text-[10px] font-bold text-amber-700">
+                        🎫 {zh ? '客席通行證' : 'Guest Pass'}
+                      </span>
+                    )}
+                  </div>
+                  {p.type === 'creative_lab' && (
+                    <>
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {p.featuredInstruments?.map((t) => (
+                          <span key={t} className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">
+                            {TAG_NAMES[t] ? (zh ? TAG_NAMES[t].zh : TAG_NAMES[t].en) : t}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="mt-1 text-xs font-semibold text-slate-500">{zh ? p.description?.zh : p.description?.en}</p>
+                    </>
+                  )}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </aside>
     </div>

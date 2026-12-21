@@ -58,7 +58,17 @@ export interface BandSong {
   tracks: Record<InstrumentId, TrackState>;
 }
 
-export type StageThemeId = 'harbour' | 'nightmarket' | 'tram' | 'fireworks';
+export type StageThemeId =
+  | 'harbour'
+  | 'nightmarket'
+  | 'tram'
+  | 'fireworks'
+  | 'oceanpark'
+  | 'starferry'
+  | 'ngongping'
+  | 'taio'
+  | 'nanlian'
+  | 'shatin';
 
 export interface StageLocaleDef {
   id: StageThemeId;
@@ -68,6 +78,8 @@ export interface StageLocaleDef {
   nameZh: string;
   shortEn: string;
   shortZh: string;
+  regionEn: string;
+  regionZh: string;
   unlockedByDefault: boolean;
   unlockBadgeEn: string;
   unlockBadgeZh: string;

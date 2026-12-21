@@ -4,6 +4,7 @@ import {
   Clock,
   CopyPlus,
   Download,
+  Lock,
   Minus,
   Music2,
   Pencil,
@@ -11,8 +12,10 @@ import {
   RotateCcw,
   Settings,
   Share2,
+  ShieldCheck,
   Trash2,
   Trophy,
+  Unlock,
   Users,
   Volume2,
   VolumeX,
@@ -29,8 +32,15 @@ import {
   STARTER_DUO_IDS,
 } from '../data/instruments';
 import {
+  getJourneyUnlockedStages,
   HK_STAGE_LOCALES,
+  loadJourneyProgress,
+  loadParentUnlockAll,
+  saveJourneyProgress,
+  saveParentUnlockAll,
   STAGE_LOCALE_BY_ID,
+  VALID_STAGE_IDS,
+  type JourneyProgress,
 } from '../data/locales';
 import type {
   BandSong,
@@ -129,6 +139,29 @@ export function BandStudioShell() {
   const unlockedLocalesRef = useRef<StageThemeId[]>(
     initialSynced.unlockedLocales
   );
+  const [journeyProgress, setJourneyProgress] = useState<JourneyProgress>(() =>
+    loadJourneyProgress()
+  );
+  const journeyProgressRef = useRef<JourneyProgress>(journeyProgress);
+  const [parentUnlockAll, setParentUnlockAll] = useState<boolean>(() =>
+    loadParentUnlockAll()
+  );
+  const effectiveUnlockedLocales = useMemo<StageThemeId[]>(
+    () => (parentUnlockAll ? [...VALID_STAGE_IDS] : unlockedLocales),
+    [parentUnlockAll, unlockedLocales]
+  );
+  const effectiveUnlockedLocalesRef = useRef<StageThemeId[]>(
+    effectiveUnlockedLocales
+  );
+  useEffect(() => {
+    effectiveUnlockedLocalesRef.current = effectiveUnlockedLocales;
+  }, [effectiveUnlockedLocales]);
+
+  const [holdProgress, setHoldProgress] = useState<number>(0);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdStartRef = useRef<number | null>(null);
+  const holdCompletedRef = useRef<boolean>(false);
+
   const [lockedClueStage, setLockedClueStage] = useState<StageThemeId | null>(
     null
   );
@@ -258,9 +291,116 @@ export function BandStudioShell() {
     setProducedThisMission(true);
   }, []);
 
+  const announceUnlockedStages = useCallback(
+    (newlyUnlocked: StageThemeId[]) => {
+      if (newlyUnlocked.length === 0) return;
+      void bandAudio.playUiChime('complete');
+      setLockedClueStage((cur) => (cur && newlyUnlocked.includes(cur) ? null : cur));
+      const names = newlyUnlocked
+        .map((id) => {
+          const loc = STAGE_LOCALE_BY_ID[id];
+          return `${loc.emoji} ${locale === 'zh' ? loc.nameZh : loc.nameEn}`;
+        })
+        .join(' · ');
+      const text = `🎉 ${I18N[locale].stageUnlockedToastPrefix} ${names}`;
+      setCelebration({ text, stageId: newlyUnlocked[0] });
+      if (unlockToastTimerRef.current !== null) {
+        window.clearTimeout(unlockToastTimerRef.current);
+      }
+      unlockToastTimerRef.current = window.setTimeout(() => {
+        setCelebration(null);
+        unlockToastTimerRef.current = null;
+      }, 8000);
+    },
+    [locale]
+  );
+
+  const checkAndPersistJourneyUnlocks = useCallback(
+    (nextProgress: JourneyProgress, completedCount: number, silent = false) => {
+      const journeyStages = getJourneyUnlockedStages(nextProgress, completedCount);
+      const before = unlockedLocalesRef.current;
+      const merged = saveSyncedTourState(tourProgressRef.current, [
+        ...before,
+        ...journeyStages,
+      ]);
+      const newlyUnlocked = merged.filter((id) => !before.includes(id));
+      unlockedLocalesRef.current = merged;
+      setUnlockedLocales(merged);
+      if (!silent && newlyUnlocked.length > 0) {
+        announceUnlockedStages(newlyUnlocked);
+      }
+    },
+    [announceUnlockedStages]
+  );
+
+  const updateJourneyProgress = useCallback(
+    (updater: (prev: JourneyProgress) => JourneyProgress | null, silent = false) => {
+      const prev = journeyProgressRef.current;
+      const next = updater(prev);
+      if (!next) return;
+      journeyProgressRef.current = next;
+      setJourneyProgress(next);
+      saveJourneyProgress(next);
+      checkAndPersistJourneyUnlocks(
+        next,
+        tourProgressRef.current.completedMissionIds.length,
+        silent
+      );
+    },
+    [checkAndPersistJourneyUnlocks]
+  );
+
+  const cancelParentHold = useCallback(() => {
+    if (holdTimerRef.current !== null) {
+      window.clearInterval(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    holdStartRef.current = null;
+    holdCompletedRef.current = false;
+    setHoldProgress(0);
+  }, []);
+
+  const startParentHold = useCallback(() => {
+    if (parentUnlockAll || holdTimerRef.current !== null) return;
+    holdCompletedRef.current = false;
+    holdStartRef.current = Date.now();
+    setHoldProgress(0);
+    holdTimerRef.current = window.setInterval(() => {
+      const start = holdStartRef.current;
+      if (start === null) return;
+      const elapsed = Date.now() - start;
+      const ratio = Math.min(1, elapsed / 3000);
+      setHoldProgress(ratio);
+      if (elapsed >= 3000 && !holdCompletedRef.current) {
+        holdCompletedRef.current = true;
+        if (holdTimerRef.current !== null) {
+          window.clearInterval(holdTimerRef.current);
+          holdTimerRef.current = null;
+        }
+        holdStartRef.current = null;
+        setHoldProgress(0);
+        setParentUnlockAll(true);
+        saveParentUnlockAll(true);
+        dismissLockedClue();
+        void bandAudio.playUiChime('complete');
+        showToast(I18N[locale].parentModeEnabledToast);
+      }
+    }, 30);
+  }, [parentUnlockAll, dismissLockedClue, showToast, locale]);
+
+  const handleReturnToEarnedProgress = useCallback(() => {
+    cancelParentHold();
+    setParentUnlockAll(false);
+    saveParentUnlockAll(false);
+    if (!unlockedLocalesRef.current.includes(stageTheme)) {
+      setStageTheme('harbour');
+    }
+    showToast(I18N[locale].parentModeDisabledToast);
+  }, [cancelParentHold, stageTheme, showToast, locale]);
+
   const handleSelectStage = useCallback(
     (id: StageThemeId) => {
-      if (!unlockedLocalesRef.current.includes(id)) {
+      if (!effectiveUnlockedLocalesRef.current.includes(id)) {
         showLockedClue(id);
         return;
       }
@@ -319,6 +459,11 @@ export function BandStudioShell() {
 
     setExtraInvites(0);
     setNotesToggledSincePreset(0);
+    updateJourneyProgress((prev) =>
+      prev.playedJukeboxIds.includes(p.id)
+        ? null
+        : { ...prev, playedJukeboxIds: [...prev.playedJukeboxIds, p.id] }
+    );
     if (
       p.type === 'classic' &&
       (p.category === 'cantonese' || p.category === 'chinese') &&
@@ -454,7 +599,11 @@ export function BandStudioShell() {
         completedMissionIds: [...prev.completedMissionIds, activeMission.id],
       };
       const before = unlockedLocalesRef.current;
-      const normalized = saveSyncedTourState(next, before);
+      const journeyStages = getJourneyUnlockedStages(
+        journeyProgressRef.current,
+        next.completedMissionIds.length
+      );
+      const normalized = saveSyncedTourState(next, [...before, ...journeyStages]);
       tourProgressRef.current = next;
       setTourProgress(next);
       unlockedLocalesRef.current = normalized;
@@ -500,12 +649,18 @@ export function BandStudioShell() {
       if (unlockToastTimerRef.current !== null) {
         window.clearTimeout(unlockToastTimerRef.current);
       }
+      if (holdTimerRef.current !== null) {
+        window.clearInterval(holdTimerRef.current);
+      }
       bandAudio.stop();
     };
   }, []);
 
   useEffect(() => {
-    if (!settingsOpen) return;
+    if (!settingsOpen) {
+      cancelParentHold();
+      return;
+    }
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setSettingsOpen(false);
@@ -513,7 +668,7 @@ export function BandStudioShell() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [settingsOpen]);
+  }, [settingsOpen, cancelParentHold]);
 
   const copy = I18N[locale];
   const activeDef = INSTRUMENT_BY_ID[selectedInstrument];
@@ -523,6 +678,56 @@ export function BandStudioShell() {
   const enabledCount = enabledInstruments.length;
 
   const effectiveTotalSteps = getEffectiveTotalSteps(song);
+  const initialMilestoneCheckRef = useRef(false);
+
+  useEffect(() => {
+    if (initialMilestoneCheckRef.current) return;
+    initialMilestoneCheckRef.current = true;
+    const hasNickname = bandNickname.trim().length > 0;
+    const hasFullBand = enabledCount >= HK_INSTRUMENTS.length;
+    const has16Plus = effectiveTotalSteps >= 16;
+    const prev = journeyProgressRef.current;
+    const changed =
+      (hasNickname && !prev.setCustomNickname) ||
+      (hasFullBand && !prev.invitedFullBand) ||
+      (has16Plus && !prev.built16PlusSteps);
+    if (changed) {
+      updateJourneyProgress(
+        (cur) => ({
+          ...cur,
+          setCustomNickname: cur.setCustomNickname || hasNickname,
+          invitedFullBand: cur.invitedFullBand || hasFullBand,
+          built16PlusSteps: cur.built16PlusSteps || has16Plus,
+        }),
+        true
+      );
+    } else {
+      checkAndPersistJourneyUnlocks(
+        prev,
+        tourProgressRef.current.completedMissionIds.length,
+        true
+      );
+    }
+  }, [bandNickname, enabledCount, effectiveTotalSteps, updateJourneyProgress, checkAndPersistJourneyUnlocks]);
+
+  useEffect(() => {
+    if (!initialMilestoneCheckRef.current) return;
+    if (enabledCount >= HK_INSTRUMENTS.length && !journeyProgressRef.current.invitedFullBand) {
+      updateJourneyProgress((prev) =>
+        prev.invitedFullBand ? null : { ...prev, invitedFullBand: true }
+      );
+    }
+  }, [enabledCount, updateJourneyProgress]);
+
+  useEffect(() => {
+    if (!initialMilestoneCheckRef.current) return;
+    if (effectiveTotalSteps >= 16 && !journeyProgressRef.current.built16PlusSteps) {
+      updateJourneyProgress((prev) =>
+        prev.built16PlusSteps ? null : { ...prev, built16PlusSteps: true }
+      );
+    }
+  }, [effectiveTotalSteps, updateJourneyProgress]);
+
   const maxBars = getMaxBarsForOneMinute(song.bpm, song.timeSignature);
   const durationSeconds = getDurationSecondsForSteps(
     effectiveTotalSteps,
@@ -652,7 +857,10 @@ export function BandStudioShell() {
       `${bandNickname ? I18N[locale].greatJob.replace('{nickname}', bandNickname) + ' ' : ''}${I18N[locale].audioDownloaded}`
     );
     markStudioProduced();
-  }, [showToast, locale, buildWavFilename, markStudioProduced, bandNickname]);
+    updateJourneyProgress((prev) =>
+      prev.exportedWav ? null : { ...prev, exportedWav: true }
+    );
+  }, [showToast, locale, buildWavFilename, markStudioProduced, bandNickname, updateJourneyProgress]);
 
   const handleToggleRecord = async () => {
     if (isRecording) {
@@ -698,6 +906,9 @@ export function BandStudioShell() {
       /* ignore */
     }
     setNicknameModalOpen(false);
+    updateJourneyProgress((prev) =>
+      prev.setCustomNickname ? null : { ...prev, setCustomNickname: true }
+    );
   };
 
   const handleStartMission = (missionId: string) => {
@@ -1070,7 +1281,7 @@ export function BandStudioShell() {
     setExtraInvites(0);
     setNotesToggledSincePreset(0);
     dismissLockedClue();
-    if (!unlockedLocalesRef.current.includes(stageTheme)) {
+    if (!effectiveUnlockedLocalesRef.current.includes(stageTheme)) {
       setStageTheme('harbour');
     }
     const starter = createStarterSong();
@@ -1281,6 +1492,7 @@ export function BandStudioShell() {
         open={jukeboxOpen}
         locale={locale}
         currentId={currentPresetId}
+        unlockedLocales={effectiveUnlockedLocales}
         onClose={() => setJukeboxOpen(false)}
         onSelect={(p) => void handleSelectPreset(p)}
       />
@@ -1302,7 +1514,7 @@ export function BandStudioShell() {
         nickname={bandNickname}
         completedIds={tourProgress.completedMissionIds}
         activeMissionId={activeMissionId}
-        unlockedLocales={unlockedLocales}
+        unlockedLocales={effectiveUnlockedLocales}
         currentStageTheme={stageTheme}
         onClose={() => setTourOpen(false)}
         onStartMission={handleStartMission}
@@ -1369,7 +1581,7 @@ export function BandStudioShell() {
         locale={locale}
         song={song}
         stageTheme={stageTheme}
-        unlockedLocales={unlockedLocales}
+        unlockedLocales={effectiveUnlockedLocales}
         lockedClueStage={lockedClueStage}
         nickname={bandNickname}
         highlightTarget={highlightTarget}
@@ -1630,13 +1842,13 @@ export function BandStudioShell() {
                 <div className="mb-2 flex items-center justify-between text-xs font-extrabold text-slate-700">
                   <span>{copy.stageBackdrop}</span>
                   <span className="text-[11px] font-bold text-amber-800">
-                    {unlockedLocales.length}/{HK_STAGE_LOCALES.length}{' '}
+                    {effectiveUnlockedLocales.length}/{HK_STAGE_LOCALES.length}{' '}
                     {copy.unlockedLabel}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {HK_STAGE_LOCALES.map((loc) => {
-                    const isUnlocked = unlockedLocales.includes(loc.id);
+                    const isUnlocked = effectiveUnlockedLocales.includes(loc.id);
                     const isActiveUnlocked =
                       loc.id === stageTheme && isUnlocked;
                     const shortLabel =
@@ -1688,7 +1900,7 @@ export function BandStudioShell() {
                 </div>
 
                 {lockedClueStage &&
-                !unlockedLocales.includes(lockedClueStage) ? (
+                !effectiveUnlockedLocales.includes(lockedClueStage) ? (
                   <div className="mt-3 anim-clue-pop rounded-xl border border-amber-300 bg-white p-3 text-left shadow-xs">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1 space-y-1">
@@ -1751,7 +1963,7 @@ export function BandStudioShell() {
                     </div>
                   </div>
                 ) : (
-                  !unlockedLocales.includes(stageTheme) && (
+                  !effectiveUnlockedLocales.includes(stageTheme) && (
                     <div className="mt-2.5 flex items-center gap-1.5 rounded-xl border border-amber-200 bg-white/90 px-3 py-2 text-[11px] font-bold text-amber-800">
                       <span aria-hidden="true">🎫</span>
                       <span>
@@ -2033,6 +2245,86 @@ export function BandStudioShell() {
                   <RotateCcw className="h-3.5 w-3.5" />
                   {copy.resetSong}
                 </button>
+              </div>
+
+              {/* Parent / Teacher Mode (Non-Destructive Hold 3s to Unlock All) */}
+              <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/60 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-indigo-950">
+                    <ShieldCheck className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                    <span>{copy.parentModeTitle}</span>
+                  </div>
+                  <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-200/70">
+                    {unlockedLocales.length}/{HK_STAGE_LOCALES.length}{' '}
+                    {copy.unlockedLabel}
+                  </span>
+                </div>
+                <p className="text-[11px] font-semibold leading-snug text-indigo-900/75">
+                  {copy.parentModeDesc}
+                </p>
+
+                {!parentUnlockAll ? (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      if (e.button !== 0 && e.pointerType === 'mouse') return;
+                      startParentHold();
+                    }}
+                    onPointerUp={cancelParentHold}
+                    onPointerLeave={cancelParentHold}
+                    onPointerCancel={cancelParentHold}
+                    onKeyDown={(e) => {
+                      if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                        e.preventDefault();
+                        startParentHold();
+                      }
+                    }}
+                    onKeyUp={(e) => {
+                      if (e.key === ' ' || e.key === 'Enter') {
+                        e.preventDefault();
+                        cancelParentHold();
+                      }
+                    }}
+                    onBlur={cancelParentHold}
+                    onContextMenu={(e) => e.preventDefault()}
+                    aria-label={copy.parentHoldToUnlock}
+                    className="relative flex w-full select-none touch-none items-center justify-center gap-2 overflow-hidden rounded-xl border border-indigo-300 bg-white px-4 py-3 text-xs font-extrabold text-indigo-900 shadow-xs transition-colors hover:bg-indigo-50 cursor-pointer"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-indigo-500/25 via-amber-400/35 to-emerald-400/40 transition-[width] duration-75"
+                      style={{ width: `${Math.round(holdProgress * 100)}%` }}
+                    />
+                    <Unlock className="relative z-10 h-3.5 w-3.5 shrink-0 text-indigo-600" aria-hidden="true" />
+                    <span className="relative z-10">
+                      {holdProgress > 0
+                        ? copy.parentHoldingCountdown.replace(
+                            '{sec}',
+                            Math.max(0.1, (1 - holdProgress) * 3).toFixed(1)
+                          )
+                        : copy.parentHoldToUnlock}
+                    </span>
+                  </button>
+                ) : (
+                  <div className="space-y-2">
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-[11px] font-extrabold text-emerald-900"
+                    >
+                      <Unlock className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                      <span>{copy.parentModeActivePill}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleReturnToEarnedProgress}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-3.5 py-2 text-xs font-extrabold text-indigo-800 hover:bg-indigo-100/70 cursor-pointer"
+                    >
+                      <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{copy.parentReturnToEarned}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </aside>
