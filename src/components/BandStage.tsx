@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Lock, MapPin, Trophy, X } from 'lucide-react';
+import { Check, ChevronDown, Lock, MapPin, Play, Square, Trophy, X } from 'lucide-react';
 import { I18N } from '../data/i18n';
 import { HK_INSTRUMENTS } from '../data/instruments';
 import { HK_STAGE_LOCALES, STAGE_LOCALE_BY_ID } from '../data/locales';
@@ -43,7 +43,9 @@ export interface FullBandStageProps {
   isPlaying: boolean;
   currentStep: number;
   countInBeat: number | null;
-  onSelectCharacter: (instrumentId: InstrumentId) => void;
+  onSelectCharacter?: (instrumentId: InstrumentId) => void;
+  onRemoveCharacter: (instrumentId: InstrumentId) => void;
+  onTogglePlay: () => void;
   onSelectStage: (stageId: StageThemeId) => void;
   onDismissLockedClue: () => void;
   onOpenTour: () => void;
@@ -66,7 +68,8 @@ function FullBandStage({
   isPlaying,
   currentStep,
   countInBeat,
-  onSelectCharacter,
+  onRemoveCharacter,
+  onTogglePlay,
   onSelectStage,
   onDismissLockedClue,
   onOpenTour,
@@ -114,8 +117,8 @@ function FullBandStage({
   const count = enabledInstruments.length;
   const characterSizeClass =
     count <= 4
-      ? 'h-44 w-44 sm:h-56 sm:w-56 lg:h-64 lg:w-64'
-      : 'h-36 w-36 sm:h-44 sm:w-44 lg:h-48 lg:w-48';
+      ? 'h-24 w-24 sm:h-48 sm:w-48 lg:h-60 lg:w-60'
+      : 'h-16 w-16 sm:h-36 sm:w-36 lg:h-48 lg:w-48';
 
   const useStaggeredRows = count >= 5;
   const backCount = useStaggeredRows ? Math.floor(count / 2) : 0;
@@ -155,13 +158,16 @@ function FullBandStage({
     : null;
 
   const renderCharacter = (inst: InstrumentDef, stageIdx: number) => {
-    const isCoachTarget = highlightTarget === inst.id;
     const track = song.tracks[inst.id];
     const isSelected = selectedInstrument === inst.id;
     const isTapped = tappedInstrument === inst.id;
     const isFiring = activeInstruments.includes(inst.id) || isTapped;
     const effectivelyMuted =
       track.muted || track.volume <= 0 || (anySolo && !track.solo);
+    const removeLabel = copy.tapToRemoveFromStage.replace(
+      '{name}',
+      copy.shortNames[inst.id]
+    );
 
     const myX = xPosById[inst.id] ?? 0.5;
     let lookDirection: LookDirection = 'center';
@@ -203,16 +209,18 @@ function FullBandStage({
       <button
         key={inst.id}
         type="button"
-        onClick={() => onSelectCharacter(inst.id)}
+        onClick={() => onRemoveCharacter(inst.id)}
+        aria-label={removeLabel}
+        title={removeLabel}
         className={`group relative flex flex-col items-center cursor-pointer transition-transform duration-150 hover:z-30 hover:-translate-y-1 active:scale-95 focus:outline-none ${
           isSelected ? 'z-30' : 'z-10'
-        } ${isCoachTarget ? 'anim-coach-pulse rounded-3xl' : ''}`}
+        }`}
       >
         {/* Soft borderless radial floor glow beneath selected character */}
         {isSelected && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-6 h-6 w-28 sm:w-36 rounded-full blur-[4px] opacity-75 transition-all duration-200"
+            className="pointer-events-none absolute bottom-4 sm:bottom-7 h-5 sm:h-6 w-14 sm:w-28 rounded-full blur-[4px] opacity-75 transition-all duration-200"
             style={{
               background: `radial-gradient(ellipse at center, ${inst.color}55 0%, ${inst.color}24 55%, transparent 100%)`,
               boxShadow: `0 0 20px ${inst.color}44`,
@@ -223,7 +231,7 @@ function FullBandStage({
         {/* Soft grounded floor shadow beneath every character's feet */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-7 h-3.5 w-24 sm:w-32 rounded-full bg-amber-950/20 blur-[3px]"
+          className="pointer-events-none absolute bottom-4 sm:bottom-7 h-3 sm:h-3.5 w-14 sm:w-28 rounded-full bg-amber-950/20 blur-[3px]"
         />
 
         <div
@@ -255,10 +263,10 @@ function FullBandStage({
         </div>
 
         <span
-          className={`relative z-10 mt-1 inline-flex items-center gap-1.5 rounded-full transition-all ${
+          className={`relative z-10 mt-0.5 inline-flex items-center gap-1 sm:mt-1 sm:gap-1.5 rounded-full transition-all ${
             isSelected
-              ? 'bg-white px-3.5 py-1 text-xs font-extrabold text-slate-900 shadow-md sm:text-sm'
-              : 'bg-white/85 px-3 py-0.5 text-xs font-extrabold text-slate-700 shadow-xs backdrop-blur-[2px] group-hover:bg-white'
+              ? 'bg-white px-2 py-0.5 text-[10px] font-extrabold text-slate-900 shadow-md sm:px-3 sm:py-1 sm:text-xs'
+              : 'bg-white/85 px-2 py-0.5 text-[10px] font-extrabold text-slate-700 shadow-xs backdrop-blur-[2px] group-hover:bg-white sm:px-3 sm:py-1 sm:text-xs'
           }`}
           style={
             isSelected
@@ -270,7 +278,7 @@ function FullBandStage({
           }
         >
           <span
-            className="h-2.5 w-2.5 rounded-full shrink-0"
+            className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full shrink-0"
             style={{ backgroundColor: inst.color }}
           />
           {copy.shortNames[inst.id]}
@@ -282,7 +290,7 @@ function FullBandStage({
   return (
     <section
       aria-label={copy.stageSubtitle}
-      className="relative z-0 flex flex-1 min-h-[250px] sm:min-h-[290px] lg:min-h-[220px] xl:min-h-[250px] flex-col justify-end overflow-hidden bg-[#f7ebd8]"
+      className="relative z-0 flex flex-1 min-h-[200px] sm:min-h-[260px] lg:min-h-[220px] xl:min-h-[250px] flex-col justify-end overflow-hidden bg-[#f7ebd8]"
     >
       {/* Layer 1: Zero-flicker crisp preloaded local .webp backdrops */}
       {HK_STAGE_LOCALES.map((t) => (
@@ -303,29 +311,48 @@ function FullBandStage({
         className="pointer-events-none absolute inset-x-0 bottom-0 h-[18%] min-h-[54px] bg-[linear-gradient(to_top,#f7ebd8_0%,#f7ebd8_35%,rgba(247,235,216,0.72)_68%,rgba(247,235,216,0)_100%)]"
       />
 
+      {/* Play / Stop button: top-right header row on mobile, bottom-right beside performers on sm+ */}
+      <button
+        type="button"
+        onClick={onTogglePlay}
+        aria-label={isPlaying ? copy.stop : copy.play}
+        title={isPlaying ? copy.stop : copy.play}
+        className={`${highlightTarget === 'play' ? 'anim-coach-pulse ' : ''}absolute right-2.5 top-2.5 z-20 flex h-11 w-11 items-center justify-center rounded-full border-2 border-white/90 text-white shadow-lg transition-all hover:scale-105 active:scale-95 sm:bottom-3 sm:right-3 sm:top-auto sm:h-12 sm:w-12 cursor-pointer ${
+          isPlaying
+            ? 'bg-slate-800 hover:bg-slate-900'
+            : 'bg-sky-500 hover:bg-sky-600'
+        }`}
+      >
+        {isPlaying ? (
+          <Square className="h-4 w-4 fill-current sm:h-5 sm:w-5" aria-hidden="true" />
+        ) : (
+          <Play className="ml-0.5 h-5 w-5 fill-current sm:h-6 sm:w-6" aria-hidden="true" />
+        )}
+      </button>
+
       {/* Layer 3: Floating HK Locale Stage Switcher + Guest Pass + Unlock Clue Bubble */}
-      <div className="pointer-events-none absolute inset-x-3 top-2.5 z-20 flex flex-col items-center gap-1.5">
+      <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-20 flex flex-col items-start gap-1.5 pr-12 sm:inset-x-3 sm:items-center sm:pr-0">
         {stageBadge && (
-          <span className="pointer-events-auto inline-flex max-w-full items-center gap-1 truncate rounded-full border border-white/80 bg-white/90 px-3 py-0.5 text-[11px] font-extrabold text-slate-800 shadow-sm backdrop-blur-sm">
+          <span className="pointer-events-auto inline-flex max-w-full items-center gap-1 truncate rounded-full border border-white/80 bg-white/90 px-2.5 py-0.5 text-[10px] font-extrabold text-slate-800 shadow-sm backdrop-blur-sm sm:px-3 sm:text-[11px]">
             <span aria-hidden="true">🎸</span>
             <span className="truncate">{stageBadge}</span>
           </span>
         )}
-        <div ref={pickerRef} className="pointer-events-auto relative flex flex-col items-center">
+        <div ref={pickerRef} className="pointer-events-auto flex flex-col items-start sm:relative sm:items-center">
           <button
             type="button"
             onClick={() => setPickerOpen((prev) => !prev)}
             aria-expanded={pickerOpen}
             aria-haspopup="dialog"
             aria-label={`${copy.stageBackdrop}: ${locale === 'zh' ? currentStageLocale.nameZh : currentStageLocale.nameEn}`}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/85 bg-white/92 px-3 py-1.5 text-xs font-extrabold text-slate-800 shadow-md backdrop-blur-sm transition-all hover:bg-white active:scale-95 cursor-pointer"
+            className="inline-flex max-w-full items-center gap-1 rounded-full border border-white/85 bg-white/92 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-800 shadow-md backdrop-blur-sm transition-all hover:bg-white active:scale-95 sm:gap-1.5 sm:px-3 sm:text-xs cursor-pointer"
           >
             <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
             <span aria-hidden="true">{currentStageLocale.emoji}</span>
-            <span className="max-w-[160px] truncate sm:max-w-[220px]">
+            <span className="max-w-[120px] truncate sm:max-w-[220px]">
               {locale === 'zh' ? currentStageLocale.nameZh : currentStageLocale.nameEn}
             </span>
-            <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+            <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
               {unlockedLocales.length}/{HK_STAGE_LOCALES.length}
             </span>
             <ChevronDown
@@ -340,7 +367,7 @@ function FullBandStage({
             <div
               role="dialog"
               aria-label={copy.pickerHeader}
-              className="anim-clue-pop mt-2 w-[min(92vw,34rem)] rounded-2xl border border-amber-200 bg-white/97 p-3 shadow-2xl backdrop-blur-md"
+              className="anim-clue-pop absolute left-1/2 top-full mt-2 w-[min(92vw,34rem)] -translate-x-1/2 rounded-2xl border border-amber-200 bg-white/97 p-3 shadow-2xl backdrop-blur-md"
             >
               <div className="mb-2 flex items-center justify-between gap-2 px-1">
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
@@ -362,7 +389,7 @@ function FullBandStage({
                 </div>
               </div>
 
-              <div className="grid max-h-[56dvh] grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
+              <div className="grid max-h-[50dvh] grid-cols-1 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-2">
                 {HK_STAGE_LOCALES.map((loc) => {
                   const isUnlocked = unlockedLocales.includes(loc.id);
                   const isCurrent = loc.id === stageTheme;
@@ -543,7 +570,7 @@ function FullBandStage({
       )}
 
       {/* Airy Centered Band Performers */}
-      <div className="relative z-10 flex w-full flex-col items-center justify-end px-3 pb-4 pt-14 sm:px-6 sm:pb-6 sm:pt-16">
+      <div className="relative z-10 flex w-full flex-col items-center justify-end px-2 pb-3 pt-12 sm:px-6 sm:pr-16 sm:pb-6 sm:pt-16">
         {enabledInstruments.length === 0 ? (
           <div className="my-8 flex flex-col items-center gap-3 rounded-3xl bg-white/90 px-6 py-5 text-center shadow-sm backdrop-blur-xs">
             <p className="text-sm font-extrabold text-slate-700">
@@ -553,18 +580,18 @@ function FullBandStage({
         ) : useStaggeredRows ? (
           <div className="flex w-full flex-col items-center justify-end">
             {/* Back row slightly tucked behind front row so 5-10 large puppets fit comfortably */}
-            <div className="relative z-10 -mb-5 flex flex-wrap items-end justify-center gap-x-1 gap-y-1 sm:-mb-7 sm:gap-x-3 lg:-mb-9 lg:gap-x-5">
+            <div className="relative z-10 -mb-3 flex flex-wrap items-end justify-center gap-x-0.5 gap-y-0.5 sm:-mb-7 sm:gap-x-3 lg:-mb-9 lg:gap-x-5">
               {backRow.map((inst, idx) => renderCharacter(inst, idx))}
             </div>
             {/* Front row */}
-            <div className="relative z-20 flex flex-wrap items-end justify-center gap-x-1 gap-y-1 sm:gap-x-3 lg:gap-x-5">
+            <div className="relative z-20 flex flex-wrap items-end justify-center gap-x-0.5 gap-y-0.5 sm:gap-x-3 lg:gap-x-5">
               {frontRow.map((inst, idx) =>
                 renderCharacter(inst, backRow.length + idx)
               )}
             </div>
           </div>
         ) : (
-          <div className="flex flex-wrap items-end justify-center gap-2 sm:gap-6 md:gap-10">
+          <div className="flex flex-wrap items-end justify-center gap-1.5 sm:gap-6 md:gap-10">
             {frontRow.map((inst, idx) => renderCharacter(inst, idx))}
           </div>
         )}

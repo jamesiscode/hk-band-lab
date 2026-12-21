@@ -72,7 +72,7 @@ export function WelcomeNicknameModal({
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/55 p-3 sm:p-4 backdrop-blur-xs"
       onClick={() => {
         if (!mandatory && onClose) onClose();
       }}
@@ -81,7 +81,7 @@ export function WelcomeNicknameModal({
         role="dialog"
         aria-modal="true"
         aria-label={copy.welcomeTitle}
-        className="anim-unlock-toast w-full max-w-md rounded-3xl border-2 border-amber-200 bg-white p-5 sm:p-6 shadow-2xl"
+        className="anim-unlock-toast w-full max-w-md rounded-3xl border-2 border-amber-200 bg-white p-4 sm:p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between gap-2">

@@ -93,6 +93,8 @@ export interface StudioCopy {
   jukebox: string;
   inviteToStage: string;
   removeFromStage: string;
+  keepOneMusicianToast: string;
+  tapToRemoveFromStage: string;
   fullBand: string;
   fullBandTooltip: string;
   fullBandToast: string;
@@ -230,6 +232,8 @@ export const I18N: Record<Locale, StudioCopy> = {
     jukebox: '音樂庫',
     inviteToStage: '邀請上台',
     removeFromStage: '暫離舞台',
+    keepOneMusicianToast: '舞台至少保留 1 位樂手，可在下方切換其他樂手！',
+    tapToRemoveFromStage: '點擊請 {name} 暫離舞台',
     fullBand: '全團登場',
     fullBandTooltip: '邀請全部 10 位樂手登場',
     fullBandToast: '全體 10 位樂手已登台！',
@@ -381,6 +385,8 @@ export const I18N: Record<Locale, StudioCopy> = {
     jukebox: 'Jukebox',
     inviteToStage: 'Invite to stage',
     removeFromStage: 'Send off stage',
+    keepOneMusicianToast: 'Keep at least 1 musician on stage — tap someone below to swap!',
+    tapToRemoveFromStage: 'Tap to remove {name} from stage',
     fullBand: 'Full Band',
     fullBandTooltip: 'Invite all 10 band members',
     fullBandToast: 'All 10 band members are on stage!',

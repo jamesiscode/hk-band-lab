@@ -67,7 +67,7 @@ export function TourModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-2.5 sm:p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
@@ -77,7 +77,7 @@ export function TourModal({
         className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-amber-200 bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="border-b border-slate-100 bg-gradient-to-r from-amber-50/90 via-white to-rose-50/80 px-5 py-4">
+        <div className="border-b border-slate-100 bg-gradient-to-r from-amber-50/90 via-white to-rose-50/80 px-3.5 py-3 sm:px-5 sm:py-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -115,7 +115,7 @@ export function TourModal({
             />
           </div>
 
-          <div role="tablist" className="mt-3 grid grid-cols-3 gap-1.5">
+          <div role="tablist" className="mt-3 grid grid-cols-3 gap-1 sm:gap-1.5">
             {MISSION_LEVELS.map((l) => {
               const done = getLevelProgress(l.id, completedIds);
               const selected = l.id === level;
@@ -126,7 +126,7 @@ export function TourModal({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setLevel(l.id)}
-                  className={`cursor-pointer rounded-2xl border-2 px-2 py-1.5 text-center text-xs font-extrabold transition-colors ${
+                  className={`cursor-pointer rounded-2xl border-2 px-1.5 sm:px-2 py-1.5 text-center text-[11px] sm:text-xs font-extrabold transition-colors ${
                     selected
                       ? 'border-amber-400 bg-amber-100 text-amber-950'
                       : 'border-slate-200 bg-white text-slate-600 hover:bg-amber-50'
@@ -179,7 +179,7 @@ export function TourModal({
           </div>
         </div>
 
-        <ul className="flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
+        <ul className="flex-1 space-y-2.5 sm:space-y-3 overflow-y-auto p-3 sm:p-5">
           {missions.map((m) => {
             const done = completedIds.includes(m.id);
             const isActive = activeMissionId === m.id;

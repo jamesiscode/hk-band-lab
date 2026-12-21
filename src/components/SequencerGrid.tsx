@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Minus, Play, Plus, Square } from 'lucide-react';
 import { I18N } from '../data/i18n';
 import type { HighlightTarget } from '../data/tour';
@@ -47,6 +47,15 @@ export function SequencerGrid({
 }: SequencerGridProps) {
   const copy = I18N[locale];
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth < 640);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   const tsConfig = TIME_SIGNATURES[song.timeSignature];
   const { stepsPerBar, beatGroupSize } = tsConfig;
@@ -59,8 +68,20 @@ export function SequencerGrid({
   const scaleSolfege = getScaleSolfege(song.scale);
   const rowCount = instrument.isPercussion ? 3 : 8;
 
-  const colWidthPx = instrument.isPercussion ? 48 : 44;
-  const stickyOffsetPx = instrument.isPercussion ? 96 : 76;
+  const colWidthPx = isMobile
+    ? instrument.isPercussion
+      ? 38
+      : 34
+    : instrument.isPercussion
+      ? 48
+      : 44;
+  const stickyOffsetPx = isMobile
+    ? instrument.isPercussion
+      ? 68
+      : 58
+    : instrument.isPercussion
+      ? 96
+      : 76;
 
   // Scroll right when kids tap +4 so newly added step columns come right into view
   useEffect(() => {
@@ -116,24 +137,24 @@ export function SequencerGrid({
   const showPlayhead = isPlaying && countInBeat === null;
 
   return (
-    <div className="rounded-3xl border border-slate-200/70 bg-white px-3 py-3 shadow-xs sm:px-5 sm:py-4 2xl:px-6 2xl:py-5">
-      <div className="flex items-center gap-3 sm:gap-4 2xl:gap-5">
-        {/* Left Transport Cluster: Play/Stop + 1-Tap Woodblock Count-In Pill */}
-        <div className="flex shrink-0 flex-col items-center gap-2 sm:flex-row">
+    <div className="rounded-3xl border border-slate-200/70 bg-white p-2.5 shadow-xs sm:px-5 sm:py-4 2xl:px-6 2xl:py-5">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-4 2xl:gap-5">
+        {/* Left/Top Transport Cluster: Play/Stop + Record + 1-Tap Woodblock Count-In Pill */}
+        <div className="flex shrink-0 flex-row items-center justify-between gap-2 border-b border-slate-100 pb-2 sm:w-auto sm:flex-col sm:border-b-0 sm:pb-0 md:flex-row">
           <button
             type="button"
             onClick={onTogglePlay}
             aria-label={isPlaying ? copy.stop : copy.play}
-            className={`${highlightTarget === 'play' ? 'anim-coach-pulse ' : ''}flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-white shadow-md transition-all hover:scale-105 active:scale-95 sm:h-16 sm:w-16 cursor-pointer ${
+            className={`${highlightTarget === 'play' ? 'anim-coach-pulse ' : ''}flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white shadow-md transition-all hover:scale-105 active:scale-95 sm:h-16 sm:w-16 cursor-pointer ${
               isPlaying
                 ? 'bg-slate-800 hover:bg-slate-900'
                 : 'bg-sky-500 hover:bg-sky-600'
             }`}
           >
             {isPlaying ? (
-              <Square className="h-5 w-5 fill-current sm:h-6 sm:w-6" />
+              <Square className="h-4 w-4 fill-current sm:h-6 sm:w-6" />
             ) : (
-              <Play className="ml-0.5 h-6 w-6 fill-current sm:h-7 sm:w-7" />
+              <Play className="ml-0.5 h-5 w-5 fill-current sm:h-7 sm:w-7" />
             )}
           </button>
 
@@ -149,8 +170,8 @@ export function SequencerGrid({
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
-            <span className="flex items-center gap-1">
-              <span aria-hidden="true" className="h-3 w-3 rounded-full bg-rose-500 shadow-[0_0_0_2px_rgba(244,63,94,0.25)]" />
+            <span className="flex items-center gap-1 whitespace-nowrap">
+              <span aria-hidden="true" className="h-2.5 w-2.5 sm:h-3 sm:w-3 shrink-0 rounded-full bg-rose-500 shadow-[0_0_0_2px_rgba(244,63,94,0.25)]" />
               {isRecording ? copy.recordingInProgress : copy.recordAudio}
             </span>
           </button>
@@ -183,8 +204,8 @@ export function SequencerGrid({
               {/* Subtle Bar Divider Header */}
               <div className="flex items-center">
                 <div
-                  className={`sticky left-0 z-20 shrink-0 bg-white pr-2 ${
-                    instrument.isPercussion ? 'w-20 sm:w-24' : 'w-16 sm:w-20'
+                  className={`sticky left-0 z-20 shrink-0 bg-white pr-1.5 sm:pr-2 ${
+                    instrument.isPercussion ? 'w-[68px] sm:w-24' : 'w-[58px] sm:w-20'
                   }`}
                 />
                 <div className="flex">
@@ -192,7 +213,7 @@ export function SequencerGrid({
                     <div
                       key={seg.barIdx}
                       style={{ width: `${seg.stepCount * colWidthPx}px` }}
-                      className={`px-2 pb-1 text-[11px] font-bold text-slate-400 ${
+                      className={`px-1.5 sm:px-2 pb-1 text-[10px] sm:text-[11px] font-bold text-slate-400 ${
                         seg.barIdx > 0 ? 'border-l-2 border-slate-300/90' : ''
                       }`}
                     >
@@ -213,24 +234,24 @@ export function SequencerGrid({
                     <div key={rowIdx} className="flex items-center">
                       {/* Sticky Left Row Label */}
                       <div
-                        className={`sticky left-0 z-20 flex shrink-0 items-center bg-white/95 pr-2 backdrop-blur-xs ${
+                        className={`sticky left-0 z-20 flex shrink-0 items-center bg-white/95 pr-1.5 sm:pr-2 backdrop-blur-xs ${
                           instrument.isPercussion
-                            ? 'h-11 sm:h-12 2xl:h-[52px] w-20 sm:w-24'
-                            : 'h-8 sm:h-9 2xl:h-10 w-16 sm:w-20 justify-between'
+                            ? 'h-9 sm:h-12 2xl:h-[52px] w-[68px] sm:w-24'
+                            : 'h-7 sm:h-9 2xl:h-10 w-[58px] sm:w-20 justify-between'
                         }`}
                       >
                         {instrument.isPercussion && drumLabel ? (
-                          <span className="truncate text-xs font-bold text-slate-500">
+                          <span className="truncate text-[11px] sm:text-xs font-bold text-slate-500">
                             {locale === 'zh'
                               ? drumLabel.labelZh
                               : drumLabel.labelEn}
                           </span>
                         ) : (
                           <>
-                            <span className="text-[11px] font-bold text-slate-400">
+                            <span className="text-[10px] sm:text-[11px] font-bold text-slate-400">
                               {solfegeName}
                             </span>
-                            <span className="text-[11px] font-extrabold text-slate-600">
+                            <span className="text-[10px] sm:text-[11px] font-extrabold text-slate-600">
                               {noteName}
                             </span>
                           </>
@@ -263,8 +284,8 @@ export function SequencerGrid({
                               }}
                               className={`flex shrink-0 items-center justify-center transition-colors ${
                                 instrument.isPercussion
-                                  ? 'h-11 sm:h-12 2xl:h-[52px]'
-                                  : 'h-8 sm:h-9 2xl:h-10'
+                                  ? 'h-9 sm:h-12 2xl:h-[52px]'
+                                  : 'h-7 sm:h-9 2xl:h-10'
                               } ${
                                 isBarStart
                                   ? 'border-l-2 border-slate-300/90'
@@ -300,23 +321,23 @@ export function SequencerGrid({
                                   className={`rounded-full transition-all duration-150 ${
                                     isCellActive
                                       ? instrument.isPercussion
-                                        ? `h-7 w-7 sm:h-8 sm:w-8 2xl:h-9 2xl:w-9 ${
+                                        ? `h-6 w-6 sm:h-8 sm:w-8 2xl:h-9 2xl:w-9 ${
                                             isPlayhead
                                               ? 'scale-110'
                                               : 'group-hover:scale-105'
                                           }`
-                                        : `h-6 w-6 sm:h-7 sm:w-7 2xl:h-8 2xl:w-8 ${
+                                        : `h-5 w-5 sm:h-7 sm:w-7 2xl:h-8 2xl:w-8 ${
                                             isPlayhead
                                               ? 'scale-110'
                                               : 'group-hover:scale-105'
                                           }`
                                       : instrument.isPercussion
-                                        ? `h-4 w-4 2xl:h-[18px] 2xl:w-[18px] ${
+                                        ? `h-3.5 w-3.5 sm:h-4 sm:w-4 2xl:h-[18px] 2xl:w-[18px] ${
                                             isPlayhead
                                               ? 'scale-110'
                                               : 'bg-slate-200/85 group-hover:bg-slate-300 group-hover:scale-110'
                                           }`
-                                        : `h-3.5 w-3.5 2xl:h-4 2xl:w-4 ${
+                                        : `h-3 w-3 sm:h-3.5 sm:w-3.5 2xl:h-4 2xl:w-4 ${
                                             isPlayhead
                                               ? 'scale-110'
                                               : 'bg-slate-200/85 group-hover:bg-slate-300 group-hover:scale-110'
@@ -349,8 +370,8 @@ export function SequencerGrid({
             </div>
 
             {/* Docked Right-Edge +4 / -4 Step Expander */}
-            <div className="ml-2.5 flex shrink-0 flex-col items-center">
-              <div className="pb-1 text-[11px] font-extrabold text-slate-500 whitespace-nowrap">
+            <div className="ml-2 sm:ml-2.5 flex shrink-0 flex-col items-center">
+              <div className="pb-1 text-[10px] sm:text-[11px] font-extrabold text-slate-500 whitespace-nowrap">
                 {totalSteps} {copy.stepsUnit}
               </div>
 
@@ -360,7 +381,7 @@ export function SequencerGrid({
                 disabled={!canGrowSteps}
                 aria-label={copy.addSteps}
                 title={copy.addSteps}
-                className={`${highlightTarget === 'stepper' ? 'anim-coach-pulse ' : ''}flex w-14 sm:w-16 min-h-[84px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-dashed transition-all hover:scale-[1.02] active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer`}
+                className={`${highlightTarget === 'stepper' ? 'anim-coach-pulse ' : ''}flex w-12 sm:w-16 min-h-[72px] sm:min-h-[84px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-dashed transition-all hover:scale-[1.02] active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer`}
                 style={
                   canGrowSteps
                     ? {

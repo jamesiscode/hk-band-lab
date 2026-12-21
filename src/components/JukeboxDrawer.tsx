@@ -56,7 +56,7 @@ export function JukeboxDrawer({
   const classics = CLASSIC_PRESETS.filter((p) => cat === 'all' || p.category === cat);
   const list = tab === 'classic' ? classics : CREATIVE_LAB_PRESETS;
   const pill = (active: boolean) =>
-    `rounded-full px-3 py-1 text-xs font-extrabold cursor-pointer transition-colors ${
+    `rounded-full py-1 text-xs font-extrabold cursor-pointer transition-colors ${
       active ? 'bg-amber-500 text-white' : 'border border-slate-200 bg-white text-slate-600 hover:bg-amber-50'
     }`;
 
@@ -68,36 +68,36 @@ export function JukeboxDrawer({
         role="dialog"
         aria-label="Jukebox"
       >
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+        <div className="flex items-center justify-between border-b border-slate-100 px-3.5 py-2.5 sm:px-4 sm:py-3">
           <h2 className="text-base font-extrabold text-slate-900">🎵 {zh ? '音樂庫 Jukebox' : 'Jukebox 音樂庫'}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-full p-1.5 hover:bg-slate-100 cursor-pointer">
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex gap-2 px-4 pt-3">
-          <button type="button" onClick={() => setTab('classic')} className={`flex-1 ${pill(tab === 'classic')}`}>
+        <div className="flex gap-1.5 sm:gap-2 px-3 sm:px-4 pt-3">
+          <button type="button" onClick={() => setTab('classic')} className={`flex-1 whitespace-nowrap px-2 text-[11px] sm:px-3 sm:text-xs ${pill(tab === 'classic')}`}>
             🏮 {zh ? '經典歌曲' : 'Classic Songs'} ({CLASSIC_PRESETS.length})
           </button>
-          <button type="button" onClick={() => setTab('creative_lab')} className={`flex-1 ${pill(tab === 'creative_lab')}`}>
+          <button type="button" onClick={() => setTab('creative_lab')} className={`flex-1 whitespace-nowrap px-2 text-[11px] sm:px-3 sm:text-xs ${pill(tab === 'creative_lab')}`}>
             🎨 {zh ? '創意實驗室' : 'Creative Labs'} ({CREATIVE_LAB_PRESETS.length})
           </button>
         </div>
 
         {tab === 'classic' && (
-          <div className="flex flex-wrap gap-1.5 px-4 pt-3">
-            <button type="button" onClick={() => setCat('all')} className={pill(cat === 'all')}>
+          <div className="flex flex-wrap gap-1.5 px-3 sm:px-4 pt-3">
+            <button type="button" onClick={() => setCat('all')} className={`px-3 ${pill(cat === 'all')}`}>
               {zh ? '全部' : 'All'}
             </button>
             {CATEGORIES.map((c) => (
-              <button key={c.id} type="button" onClick={() => setCat(c.id)} className={pill(cat === c.id)}>
+              <button key={c.id} type="button" onClick={() => setCat(c.id)} className={`px-3 ${pill(cat === c.id)}`}>
                 {zh ? c.zh : c.en}
               </button>
             ))}
           </div>
         )}
 
-        <ul className="flex-1 space-y-2 overflow-y-auto p-4">
+        <ul className="flex-1 space-y-2 overflow-y-auto p-3 sm:p-4">
           {list.map((p) => {
             const stageDef = STAGE_LOCALE_BY_ID[p.recommendedStage];
             const stageUnlocked = unlockedLocales.includes(p.recommendedStage);

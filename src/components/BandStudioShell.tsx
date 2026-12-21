@@ -971,7 +971,13 @@ export function BandStudioShell() {
     const currentlyEnabled = HK_INSTRUMENTS.filter(
       (inst) => song.tracks[inst.id].enabled
     );
-    if (currentlyEnabled.length <= 1) return;
+    if (currentlyEnabled.length <= 1) {
+      triggerStageTapAnimation(id);
+      const def = INSTRUMENT_BY_ID[id];
+      void bandAudio.previewNote(id, def.isPercussion ? 0 : 2, song.scale);
+      showToast(copy.keepOneMusicianToast);
+      return;
+    }
 
     setSong((prev) => ({
       ...prev,
@@ -990,6 +996,8 @@ export function BandStudioShell() {
         setSelectedInstrument(fallback.id);
       }
     }
+
+    void bandAudio.playUiChime('step');
   };
 
   const handleToggleFullBand = () => {
@@ -1357,17 +1365,17 @@ export function BandStudioShell() {
   }, []);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#fdfcf8] text-slate-800">
+    <div className="flex min-h-dvh flex-col overflow-x-hidden bg-[#fdfcf8] text-slate-800">
       {/* Unified Sticky Top Dock: Header + LiveCoachBanner */}
       <div className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-sm shadow-xs">
         {/* Kid-First Slim Header: Title + Nickname Pill + Jukebox + Share + Tour + Settings + Locale */}
         <header className="w-full border-b border-slate-100">
-          <div className="mx-auto flex min-h-14 max-w-7xl 2xl:max-w-[1480px] flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-1.5 sm:px-5 md:h-14 md:flex-nowrap md:py-0 2xl:gap-x-3">
-            <div className="flex min-w-0 items-center gap-2 shrink-0 2xl:gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-amber-400 text-white shadow-xs">
+          <div className="mx-auto flex min-h-14 max-w-7xl 2xl:max-w-[1480px] flex-wrap items-center justify-between gap-1 px-2.5 py-1.5 sm:gap-2 sm:px-5 md:h-14 md:flex-nowrap md:py-0 2xl:gap-x-3">
+            <div className="order-1 flex min-w-0 items-center gap-1.5 sm:gap-2 2xl:gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-amber-400 text-white shadow-xs">
                 <Music2 className="h-4 w-4" />
               </div>
-              <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
+              <h1 className="shrink-0 text-sm font-extrabold tracking-tight text-slate-900 sm:text-lg">
                 {copy.appTitle}
               </h1>
               <button
@@ -1375,19 +1383,40 @@ export function BandStudioShell() {
                 onClick={() => setNicknameModalOpen(true)}
                 title={copy.editNickname}
                 aria-label={`${copy.editNickname}: ${bandNickname || copy.whoPlayingPlaceholder}`}
-                className="inline-flex max-w-[136px] sm:max-w-[180px] items-center gap-1 rounded-full border border-amber-200 bg-amber-50/85 px-2.5 py-1 text-[11px] sm:text-xs font-extrabold text-amber-950 transition-colors hover:bg-amber-100 cursor-pointer"
+                className="inline-flex min-w-0 max-w-[120px] sm:max-w-[180px] items-center gap-1 rounded-full border border-amber-200 bg-amber-50/85 px-2 py-1 text-[11px] sm:px-2.5 sm:text-xs font-extrabold text-amber-950 transition-colors hover:bg-amber-100 cursor-pointer"
               >
-                <span aria-hidden="true">🎸</span>
+                <span aria-hidden="true" className="shrink-0">🎸</span>
                 <span className="truncate">{bandNickname || copy.whoPlayingPlaceholder}</span>
                 <Pencil className="h-3 w-3 shrink-0 text-amber-700" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2 2xl:gap-2.5">
+            <button
+              type="button"
+              onClick={() =>
+                setLocale((prev) => (prev === 'zh' ? 'en' : 'zh'))
+              }
+              aria-label="Toggle language"
+              className="order-2 md:order-3 inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold transition-colors hover:bg-slate-100 cursor-pointer"
+            >
+              <span
+                className={locale === 'zh' ? 'text-slate-900' : 'text-slate-400'}
+              >
+                繁
+              </span>
+              <span className="text-slate-300">/</span>
+              <span
+                className={locale === 'en' ? 'text-slate-900' : 'text-slate-400'}
+              >
+                EN
+              </span>
+            </button>
+
+            <div className="order-3 md:order-2 flex w-full md:w-auto items-center justify-end gap-1 sm:gap-2 2xl:gap-2.5 md:ml-auto">
               <button
                 type="button"
                 onClick={() => setJukeboxOpen(true)}
-                className={`${pulse(highlightTarget === 'jukebox')}inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 to-amber-400 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:opacity-90 cursor-pointer`}
+                className={`${pulse(highlightTarget === 'jukebox')}inline-flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-rose-500 to-amber-400 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:opacity-90 cursor-pointer`}
               >
                 <span aria-hidden="true">🎵</span>
                 <span>{copy.jukebox}</span>
@@ -1400,7 +1429,7 @@ export function BandStudioShell() {
                   markStudioProduced();
                 }}
                 aria-label={copy.shareBeat}
-                className={`${pulse(highlightTarget === 'share')}inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-sky-700 hover:bg-sky-100 cursor-pointer`}
+                className={`${pulse(highlightTarget === 'share')}inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-sky-700 hover:bg-sky-100 cursor-pointer`}
               >
                 <Share2 className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">{copy.shareBeat}</span>
@@ -1410,7 +1439,7 @@ export function BandStudioShell() {
                 type="button"
                 onClick={() => setTourOpen(true)}
                 aria-label={`${copy.tourButton} (${tourProgress.completedMissionIds.length}/${TOTAL_MISSIONS})`}
-                className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-amber-900 hover:bg-amber-100 cursor-pointer"
               >
                 <Trophy className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
                 <span className="hidden sm:inline">{copy.tourButton}</span>
@@ -1421,33 +1450,12 @@ export function BandStudioShell() {
                 type="button"
                 onClick={() => setSettingsOpen((prev) => !prev)}
                 aria-label={copy.settings}
-                className={`${pulse(highlightTarget === 'settings')}inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-slate-700 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 cursor-pointer`}
+                className={`${pulse(highlightTarget === 'settings')}inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-slate-700 shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 cursor-pointer`}
               >
                 <Settings className="h-3.5 w-3.5 text-slate-500" />
                 <span className="hidden sm:inline">{copy.settings}</span>
                 <span className="hidden text-[11px] font-semibold text-slate-400 xl:inline">
                   · {song.bpm} {copy.bpmUnit}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setLocale((prev) => (prev === 'zh' ? 'en' : 'zh'))
-                }
-                aria-label="Toggle language"
-                className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold transition-colors hover:bg-slate-100 cursor-pointer"
-              >
-                <span
-                  className={locale === 'zh' ? 'text-slate-900' : 'text-slate-400'}
-                >
-                  繁
-                </span>
-                <span className="text-slate-300">/</span>
-                <span
-                  className={locale === 'en' ? 'text-slate-900' : 'text-slate-400'}
-                >
-                  EN
                 </span>
               </button>
             </div>
@@ -1593,16 +1601,18 @@ export function BandStudioShell() {
         currentStep={currentStep}
         countInBeat={countInBeat}
         onSelectCharacter={handleSelectCharacter}
+        onRemoveCharacter={handleRemoveFromStage}
+        onTogglePlay={() => void handleTogglePlay()}
         onSelectStage={handleSelectStage}
         onDismissLockedClue={dismissLockedClue}
         onOpenTour={() => setTourOpen(true)}
       />
 
       {/* Unified Tap-to-Invite Band Dock + Circular-Dot Music Sheet */}
-      <section className="shrink-0 border-t border-slate-100 bg-[#fafaf8] px-3 pb-4 pt-2.5 sm:px-6 sm:pb-5">
-        <div className="mx-auto max-w-7xl 2xl:max-w-[1480px] space-y-2.5 2xl:space-y-3">
+      <section className="shrink-0 border-t border-slate-100 bg-[#fafaf8] px-2 pb-3 pt-2 sm:px-6 sm:pb-5 sm:pt-2.5">
+        <div className="mx-auto max-w-7xl 2xl:max-w-[1480px] space-y-2 sm:space-y-2.5 2xl:space-y-3">
           {/* 10-Character Horizontal Tap-to-Invite Dock + Full Band Smart Toggle */}
-          <div className="flex items-center gap-1.5 xl:gap-2 2xl:gap-2.5 overflow-x-auto pb-1.5 pt-0.5 sheet-scrollbar lg:justify-center">
+          <div className="flex items-center gap-1 sm:gap-1.5 xl:gap-2 2xl:gap-2.5 overflow-x-auto pb-1.5 pt-0.5 sheet-scrollbar lg:justify-center">
             {HK_INSTRUMENTS.map((inst) => {
               const isEnabled = song.tracks[inst.id].enabled;
               const isSelected = isEnabled && selectedInstrument === inst.id;
@@ -1622,7 +1632,7 @@ export function BandStudioShell() {
                         ? copy.shortNames[inst.id]
                         : `${copy.inviteToStage}: ${copy.shortNames[inst.id]}`
                     }
-                    className={`${pulse(highlightTarget === inst.id)}peer flex w-[68px] sm:w-[74px] xl:w-20 2xl:w-[86px] flex-col items-center gap-1 rounded-2xl border-2 px-1.5 py-2 transition-all cursor-pointer active:scale-95 ${
+                    className={`${pulse(highlightTarget === inst.id)}peer flex w-[58px] sm:w-[74px] xl:w-20 2xl:w-[86px] flex-col items-center gap-0.5 sm:gap-1 rounded-2xl border-2 px-1 py-1.5 sm:px-1.5 sm:py-2 transition-all cursor-pointer active:scale-95 ${
                       isEnabled
                         ? isSelected
                           ? 'bg-white shadow-md'
@@ -1646,10 +1656,10 @@ export function BandStudioShell() {
                     <BandCharacterSvg
                       instrumentId={inst.id}
                       size={46}
-                      className="h-11 w-11 sm:h-12 sm:w-12 shrink-0"
+                      className="h-9 w-9 sm:h-12 sm:w-12 shrink-0"
                     />
                     <span
-                      className={`w-full truncate text-center text-[11px] font-extrabold leading-tight ${
+                      className={`w-full truncate text-center text-[10px] sm:text-[11px] font-extrabold leading-tight ${
                         isEnabled ? 'text-slate-800' : 'text-slate-500'
                       }`}
                     >
@@ -1683,7 +1693,7 @@ export function BandStudioShell() {
 
             <div
               aria-hidden="true"
-              className="mx-0.5 h-12 w-px shrink-0 bg-slate-200/90"
+              className="mx-0.5 h-10 sm:h-12 w-px shrink-0 bg-slate-200/90"
             />
 
             <div className="shrink-0 pt-1.5">
@@ -1700,24 +1710,24 @@ export function BandStudioShell() {
                     aria-pressed={isFullBand}
                     aria-label={tooltip}
                     title={tooltip}
-                    className={`flex h-[78px] w-[76px] sm:h-[82px] sm:w-[82px] xl:w-[88px] 2xl:w-[94px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 px-1.5 py-2 transition-all cursor-pointer active:scale-95 ${
+                    className={`flex h-[68px] w-[64px] sm:h-[82px] sm:w-[82px] xl:w-[88px] 2xl:w-[94px] flex-col items-center justify-center gap-1 sm:gap-1.5 rounded-2xl border-2 px-1 py-1.5 sm:px-1.5 sm:py-2 transition-all cursor-pointer active:scale-95 ${
                       isFullBand
                         ? 'border-amber-300 bg-amber-50 text-amber-900 shadow-xs hover:border-amber-400 hover:bg-amber-100'
                         : 'border-rose-300 bg-gradient-to-b from-rose-500 to-amber-400 text-white shadow-sm hover:brightness-105'
                     }`}
                   >
                     <span
-                      className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                      className={`flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-xl ${
                         isFullBand ? 'bg-amber-200/70 text-amber-900' : 'bg-white/25 text-white'
                       }`}
                     >
                       {isFullBand ? (
-                        <RotateCcw className="h-5 w-5 stroke-[2.25]" aria-hidden="true" />
+                        <RotateCcw className="h-4 w-4 sm:h-5 sm:w-5 stroke-[2.25]" aria-hidden="true" />
                       ) : (
-                        <Users className="h-5 w-5 stroke-[2.25]" aria-hidden="true" />
+                        <Users className="h-4 w-4 sm:h-5 sm:w-5 stroke-[2.25]" aria-hidden="true" />
                       )}
                     </span>
-                    <span className="w-full truncate text-center text-[11px] font-extrabold leading-tight">
+                    <span className="w-full truncate text-center text-[10px] sm:text-[11px] font-extrabold leading-tight">
                       {label}
                     </span>
                   </button>
@@ -1757,7 +1767,7 @@ export function BandStudioShell() {
             className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+            <div className="flex items-center justify-between border-b border-slate-100 px-3.5 py-3 sm:px-5 sm:py-4">
               <div className="flex items-center gap-2">
                 <Settings className="h-4 w-4 text-slate-600" />
                 <h2 className="text-base font-extrabold text-slate-900">
@@ -1775,7 +1785,7 @@ export function BandStudioShell() {
               </button>
             </div>
 
-            <div className="flex-1 space-y-5 overflow-y-auto p-5">
+            <div className="flex-1 space-y-4 overflow-y-auto p-3.5 sm:space-y-5 sm:p-5">
               {/* Band Nickname */}
               <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/60 p-4">
                 <div className="min-w-0">
@@ -2025,7 +2035,7 @@ export function BandStudioShell() {
 
               {/* Scale & Master Volume */}
               <div className="space-y-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-extrabold text-slate-700">
                     {copy.scale}
                   </span>
