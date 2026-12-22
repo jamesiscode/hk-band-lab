@@ -8,6 +8,7 @@ export interface MusicPreset {
   title: { en: string; zh: string };
   type: 'classic' | 'creative_lab';
   category?: PresetCategory;
+  categories?: PresetCategory[];
   featuredInstruments?: string[];
   timeSignature: '2/4' | '3/4' | '4/4' | '6/8';
   scale: 'pentatonic' | 'major';
@@ -24,6 +25,13 @@ export interface MusicPreset {
   /** Custom 32-step percussion row hits per instrument (0 = primary/center, 1 = secondary/rim) */
   bandPercussion?: Partial<Record<InstrumentId, Record<number, number[]>>>;
   description?: { en: string; zh: string };
+}
+
+export function getPresetCategories(preset: MusicPreset): PresetCategory[] {
+  if (preset.categories && preset.categories.length > 0) {
+    return preset.categories;
+  }
+  return preset.category ? [preset.category] : [];
 }
 
 /** Build a 32-step boolean row from a list of active step indexes. */
@@ -58,17 +66,20 @@ const mel = (input: string | (string | null)[]): (string | null)[] => {
 
 // Reusable rhythmic feels
 const WALTZ_LIKE = duo(rep([0, 8]), rep([4, 12]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12, 14]));
+const F_MAJOR_BASS = mel('F4 . . . C4 . . . F4 . . . C4 . . . F4 . . . C4 . . . F4 . C4 . F4 . . .');
 
 interface Spec {
   id: string;
   en: string;
   zh: string;
   category: PresetCategory;
+  extraCategories?: PresetCategory[];
   ts: TimeSignatureId;
   scale: ScaleId;
   bpm: number;
   stage: StageId;
   pat: boolean[][];
+  bandMelodies?: Partial<Record<InstrumentId, (string | null)[]>>;
 }
 
 /** Transcribed 32-step melodies for the classic songs (keyed by preset id). */
@@ -89,6 +100,12 @@ const MELODIES: Record<string, (string | null)[]> = {
   jingle_bells: mel('E4 E4 E4 . E4 E4 E4 . E4 G4 C4 D4 E4 . . . F4 F4 F4 F4 F4 E4 E4 E4 E4 D4 D4 E4 D4 . G4 .'),
   row_boat: mel('C4 . C4 . C4 D4 E4 . E4 D4 E4 F4 G4 . . . C5 . G4 . E4 . C4 . G4 F4 E4 D4 C4 . . .'),
   auld_lang_syne: mel('G4 C5 . C5 C5 B4 C5 B4 A4 . A4 . G4 . . . G4 C5 . C5 C5 E5 D5 C5 D5 . E5 . C5 . . .'),
+  when_the_saints: mel('. C4 E4 F4 G4 . . . . C4 E4 F4 G4 . . . . C4 E4 F4 G4 . E4 . C4 . E4 . D4 . . .'),
+  five_little_ducks: mel('G4 . E4 . C4 . G4 G4 E4 . C4 . A4 . F4 D4 G4 . F4 E4 D4 . G4 . E4 . C4 . D4 E4 C4 .'),
+  five_little_monkeys: mel('G4 G4 E4 . G4 G4 E4 . G4 E4 C4 . D4 F4 E4 D4 G4 G4 E4 . G4 G4 E4 . D4 D4 F4 . E4 D4 C4 .'),
+  old_macdonald: mel('F4 F4 F4 C4 D4 D4 C4 . A4 . A4 . G4 G4 F4 . F4 F4 F4 C4 D4 D4 C4 . A4 . A4 . G4 G4 F4 .'),
+  wheels_on_bus: mel('C4 F4 F4 F4 F4 A4 C5 A4 F4 . G4 . E4 . C4 . C4 F4 F4 F4 F4 A4 C5 A4 F4 . G4 . C4 . F4 .'),
+  head_shoulders: mel('G4 . G4 A4 G4 F4 E4 . F4 G4 . . D4 E4 F4 . G4 . G4 A4 G4 F4 E4 . F4 G4 . . D4 G4 E4 C4'),
 };
 
 const classic = (s: Spec): MusicPreset => {
@@ -96,17 +113,20 @@ const classic = (s: Spec): MusicPreset => {
   const pat = s.pat.map((r) => [...r]);
   // Duo Row 3 (chime) plays exactly the melody steps.
   if (melody) pat[3] = melody.map((n) => n !== null);
+  const categories = Array.from(new Set([s.category, ...(s.extraCategories ?? [])]));
   return {
     id: s.id,
     title: { en: s.en, zh: s.zh },
     type: 'classic',
     category: s.category,
+    categories,
     timeSignature: s.ts as MusicPreset['timeSignature'],
     scale: s.scale,
     defaultBpm: s.bpm,
     recommendedStage: s.stage,
     duoPattern: pat,
     melody,
+    ...(s.bandMelodies ? { bandMelodies: s.bandMelodies } : {}),
   };
 };
 
@@ -123,9 +143,15 @@ const CLASSICS: Spec[] = [
   { id: 'twinkle_star', en: 'Twinkle Twinkle Little Star', zh: '小星星', category: 'western', ts: '4/4', scale: 'major', bpm: 96, stage: 'fireworks', pat: duo(rep([0, 8]), rep([4, 12]), rep([0, 8]), rep([0, 2, 4, 6, 8, 10, 12, 14])) },
   { id: 'london_bridge', en: 'London Bridge', zh: '倫敦橋', category: 'western', ts: '4/4', scale: 'major', bpm: 104, stage: 'oceanpark', pat: duo(rep([0, 6, 8, 14]), rep([4, 12]), [0, 16], rep([0, 3, 4, 6, 8, 10, 12, 14])) },
   { id: 'mary_lamb', en: 'Mary Had a Little Lamb', zh: '瑪莉有隻小綿羊', category: 'western', ts: '4/4', scale: 'major', bpm: 100, stage: 'oceanpark', pat: duo(rep([0, 8]), rep([4, 12]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12])) },
+  { id: 'when_the_saints', en: 'When the Saints Go Marching In', zh: '聖徒行進曲', category: 'western', ts: '4/4', scale: 'major', bpm: 112, stage: 'starferry', pat: duo(rep([0, 4, 8, 12]), rep([2, 6, 10, 14]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12, 14])) },
+  { id: 'five_little_ducks', en: 'Five Little Ducks', zh: '五隻小鴨', category: 'western', ts: '4/4', scale: 'major', bpm: 104, stage: 'shatin', pat: duo(rep([0, 8]), rep([4, 12]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12, 14])) },
+  { id: 'five_little_monkeys', en: 'Five Little Monkeys', zh: '五隻小猴跳上床', category: 'western', ts: '4/4', scale: 'major', bpm: 116, stage: 'oceanpark', pat: duo(rep([0, 4, 8, 12]), rep([2, 6, 10, 14]), [0, 8, 16, 24], rep([0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14])) },
+  { id: 'old_macdonald', en: 'Old MacDonald Had a Farm', zh: '王老先生有塊地', category: 'western', ts: '4/4', scale: 'major', bpm: 108, stage: 'ngongping', pat: duo(rep([0, 8]), rep([4, 12]), [0, 16], rep([0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 13, 14])), bandMelodies: { guitar_bass: F_MAJOR_BASS } },
+  { id: 'wheels_on_bus', en: 'The Wheels on the Bus', zh: '巴士輪子轉呀轉', category: 'western', ts: '4/4', scale: 'major', bpm: 112, stage: 'tram', pat: duo(rep([0, 4, 8, 12]), rep([2, 6, 10, 14]), [0, 16], rep([0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14])), bandMelodies: { guitar_bass: F_MAJOR_BASS } },
+  { id: 'head_shoulders', en: 'Head, Shoulders, Knees and Toes', zh: '頭肩膀膝蓋腳趾', category: 'western', ts: '4/4', scale: 'major', bpm: 114, stage: 'harbour', pat: duo(rep([0, 8]), rep([4, 12]), [0, 16], rep([0, 2, 3, 4, 5, 6, 8, 9, 12, 13, 14])) },
   { id: 'ode_to_joy', en: 'Ode to Joy', zh: '快樂頌', category: 'celebration', ts: '4/4', scale: 'major', bpm: 116, stage: 'fireworks', pat: duo(rep([0, 4, 8, 12]), rep([2, 6, 10, 14]), [0, 16], rep([0, 2, 4, 6, 8, 10, 12, 14])) },
   { id: 'jingle_bells', en: 'Jingle Bells', zh: '鈴兒響叮噹', category: 'celebration', ts: '4/4', scale: 'major', bpm: 120, stage: 'tram', pat: duo(rep([0, 8]), rep([4, 12]), [], rep([0, 2, 4, 8, 10, 12, 14])) },
-  { id: 'row_boat', en: 'Row, Row, Row Your Boat', zh: '搖小船', category: 'celebration', ts: '6/8', scale: 'major', bpm: 90, stage: 'starferry', pat: duo(rep([0, 6, 12]), rep([3, 9]), rep([0, 6]), rep([0, 3, 6, 8, 9, 12, 14])) },
+  { id: 'row_boat', en: 'Row, Row, Row Your Boat', zh: '搖小船', category: 'celebration', extraCategories: ['western'], ts: '6/8', scale: 'major', bpm: 90, stage: 'starferry', pat: duo(rep([0, 6, 12]), rep([3, 9]), rep([0, 6]), rep([0, 3, 6, 8, 9, 12, 14])) },
   { id: 'auld_lang_syne', en: 'Auld Lang Syne', zh: '友誼萬歲', category: 'celebration', ts: '4/4', scale: 'major', bpm: 84, stage: 'taio', pat: WALTZ_LIKE },
 ];
 

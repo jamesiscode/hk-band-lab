@@ -3,6 +3,7 @@ import { Lock, X } from 'lucide-react';
 import {
   CLASSIC_PRESETS,
   CREATIVE_LAB_PRESETS,
+  getPresetCategories,
   type MusicPreset,
   type PresetCategory,
 } from '../data/demoSongs';
@@ -53,8 +54,11 @@ export function JukeboxDrawer({
   const [cat, setCat] = useState<PresetCategory | 'all'>('all');
   if (!open) return null;
   const zh = locale === 'zh';
-  const classics = CLASSIC_PRESETS.filter((p) => cat === 'all' || p.category === cat);
-  const list = tab === 'classic' ? classics : CREATIVE_LAB_PRESETS;
+  const classics = CLASSIC_PRESETS.filter(
+    (p) => cat === 'all' || getPresetCategories(p).includes(cat)
+  );
+  const rawList = tab === 'classic' ? classics : CREATIVE_LAB_PRESETS;
+  const list = Array.from(new Map(rawList.map((p) => [p.id, p])).values());
   const pill = (active: boolean) =>
     `rounded-full py-1 text-xs font-extrabold cursor-pointer transition-colors ${
       active ? 'bg-amber-500 text-white' : 'border border-slate-200 bg-white text-slate-600 hover:bg-amber-50'
@@ -87,13 +91,18 @@ export function JukeboxDrawer({
         {tab === 'classic' && (
           <div className="flex flex-wrap gap-1.5 px-3 sm:px-4 pt-3">
             <button type="button" onClick={() => setCat('all')} className={`px-3 ${pill(cat === 'all')}`}>
-              {zh ? '全部' : 'All'}
+              {zh ? '全部' : 'All'} ({CLASSIC_PRESETS.length})
             </button>
-            {CATEGORIES.map((c) => (
-              <button key={c.id} type="button" onClick={() => setCat(c.id)} className={`px-3 ${pill(cat === c.id)}`}>
-                {zh ? c.zh : c.en}
-              </button>
-            ))}
+            {CATEGORIES.map((c) => {
+              const count = CLASSIC_PRESETS.filter((p) =>
+                getPresetCategories(p).includes(c.id)
+              ).length;
+              return (
+                <button key={c.id} type="button" onClick={() => setCat(c.id)} className={`px-3 ${pill(cat === c.id)}`}>
+                  {zh ? c.zh : c.en} ({count})
+                </button>
+              );
+            })}
           </div>
         )}
 
