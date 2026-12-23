@@ -60,7 +60,6 @@ function volumePercentToDb(percent: number): number {
 
 export class BandAudioEngine {
   private initialized = false;
-  private isAudioUnlocked = false;
   private isPlaying = false;
   private repeatEventId: number | null = null;
   private stepCounter = 0;
@@ -81,14 +80,11 @@ export class BandAudioEngine {
   private ensureInitialized(): void {
     if (this.initialized) return;
 
+    try {
     const limiter = new Tone.Limiter(-1).toDestination();
     const master = new Tone.Volume(volumePercentToDb(85)).connect(limiter);
     this.masterVolume = master;
     this.disposables.push(limiter, master);
-    const masterRecorder = new Tone.Recorder();
-    master.connect(masterRecorder);
-    this.recorder = masterRecorder;
-    this.disposables.push(masterRecorder);
 
     const countInFilter = new Tone.Filter(1850, 'bandpass', -12);
     countInFilter.Q.value = 3.2;
@@ -391,19 +387,73 @@ export class BandAudioEngine {
     );
 
     this.initialized = true;
+    } catch (err) {
+      console.warn('[BandAudioEngine] Failed to initialize audio graph:', err);
+    }
+  }
+
+  public isAudioRunning(): boolean {
+    try {
+      if (typeof Tone.getContext !== 'function') return this.initialized;
+      const raw = Tone.getContext()?.rawContext as
+        | { state?: string }
+        | undefined;
+      return raw?.state === 'running';
+    } catch {
+      return false;
+    }
+  }
+
+  public async ensureAudioReady(): Promise<boolean> {
+    await this.unlockAudio();
+    return this.isAudioRunning();
   }
 
   public async unlockAudio(): Promise<void> {
-    if (!this.isAudioUnlocked) {
-      await Tone.start();
-      this.isAudioUnlocked = true;
+    try {
+      if (typeof navigator !== 'undefined') {
+        const nav = navigator as Navigator & {
+          audioSession?: { type?: string };
+        };
+        if (nav.audioSession) {
+          try {
+            nav.audioSession.type = 'playback';
+          } catch (err) {
+            console.warn('[BandAudioEngine] Could not set audioSession.type:', err);
+          }
+        }
+      }
+
+      // Call Tone.start() synchronously to preserve the user-gesture call stack.
+      const startPromise = Tone.start();
+
+      let resumePromise: Promise<void> | undefined;
+      if (typeof Tone.getContext === 'function') {
+        try {
+          const raw = Tone.getContext()?.rawContext as
+            | { state?: string; resume?: () => Promise<void> }
+            | undefined;
+          if (raw && raw.state !== 'running' && typeof raw.resume === 'function') {
+            resumePromise = raw.resume().catch((err) => {
+              console.warn('[BandAudioEngine] AudioContext.resume() failed:', err);
+            });
+          }
+        } catch (err) {
+          console.warn('[BandAudioEngine] Failed to inspect raw AudioContext:', err);
+        }
+      }
+
+      await startPromise;
+      if (resumePromise) await resumePromise;
+    } catch (err) {
+      console.warn('[BandAudioEngine] unlockAudio() failed:', err);
     }
     this.ensureInitialized();
   }
 
   private safeVoiceTime(voiceKey: string, requestedTime?: number): number {
     const base =
-      requestedTime !== undefined ? requestedTime : Tone.now() + 0.002;
+      requestedTime !== undefined ? requestedTime : Tone.now() + 0.015;
     const prev = this.lastVoiceTime[voiceKey] ?? -1;
     const safe = Math.max(base, prev + 0.006);
     this.lastVoiceTime[voiceKey] = safe;
@@ -724,11 +774,24 @@ export class BandAudioEngine {
     }
   }
 
-  public async startRecording(): Promise<void> {
+  public async startRecording(): Promise<boolean> {
     this.ensureInitialized();
-    if (!this.recorder || this.isRecording) return;
-    await this.recorder.start();
-    this.isRecording = true;
+    if (!this.masterVolume || this.isRecording) return this.isRecording;
+    try {
+      if (!this.recorder) {
+        const masterRecorder = new Tone.Recorder();
+        this.masterVolume.connect(masterRecorder);
+        this.recorder = masterRecorder;
+        this.disposables.push(masterRecorder);
+      }
+      await this.recorder.start();
+      this.isRecording = true;
+      return true;
+    } catch (err) {
+      console.warn('[BandAudioEngine] Recording unavailable or failed to start:', err);
+      this.isRecording = false;
+      return false;
+    }
   }
 
   public async stopRecording(): Promise<Blob | null> {

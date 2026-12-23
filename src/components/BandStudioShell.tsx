@@ -657,6 +657,22 @@ export function BandStudioShell() {
   }, []);
 
   useEffect(() => {
+    const wakeAudio = () => {
+      if (!bandAudio.isAudioRunning()) {
+        void bandAudio.unlockAudio();
+      }
+    };
+    window.addEventListener('pointerdown', wakeAudio, { passive: true });
+    window.addEventListener('touchstart', wakeAudio, { passive: true });
+    window.addEventListener('keydown', wakeAudio, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', wakeAudio);
+      window.removeEventListener('touchstart', wakeAudio);
+      window.removeEventListener('keydown', wakeAudio);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!settingsOpen) {
       cancelParentHold();
       return;
@@ -868,7 +884,12 @@ export function BandStudioShell() {
       return;
     }
     await bandAudio.unlockAudio();
-    await bandAudio.startRecording();
+    const started = await bandAudio.startRecording();
+    if (!started) {
+      setIsRecording(false);
+      showToast(I18N[locale].recordingUnavailable);
+      return;
+    }
     setIsRecording(true);
     if (!isPlaying) await startBandPlayback(countInEnabled);
   };

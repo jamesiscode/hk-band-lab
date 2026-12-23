@@ -14,6 +14,7 @@ export interface StudioCopy {
   stopRecording: string;
   recordingInProgress: string;
   audioDownloaded: string;
+  recordingUnavailable: string;
   shareBeat: string;
   shareLinkCopied: string;
   whoPlaying: string;
@@ -150,6 +151,7 @@ export const I18N: Record<Locale, StudioCopy> = {
     stopRecording: '停止錄音',
     recordingInProgress: '錄音中...',
     audioDownloaded: '🎧 樂曲音訊已成功下載！',
+    recordingUnavailable: '⚠️ 此裝置或瀏覽器暫不支援錄音，但仍可正常播放！',
     shareBeat: '分享',
     shareLinkCopied: '🔗 樂曲連結已複製！快發給同學一起聽！',
     whoPlaying: '今天誰來演奏？',
@@ -302,6 +304,7 @@ export const I18N: Record<Locale, StudioCopy> = {
     stopRecording: 'Stop Recording',
     recordingInProgress: 'Recording...',
     audioDownloaded: '🎧 Beat audio downloaded!',
+    recordingUnavailable: '⚠️ Recording is not supported on this browser, but playback still works!',
     shareBeat: 'Share',
     shareLinkCopied: '🔗 Beat link copied to clipboard! Share it with classmates!',
     whoPlaying: "Who's playing?",
