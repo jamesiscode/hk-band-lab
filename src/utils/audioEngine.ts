@@ -15,10 +15,14 @@ export interface SongRef {
 export interface AudioDiagnostics {
   initialized: boolean;
   isPlaying: boolean;
+  gestureBound: boolean;
   rawState: string;
   sampleRate: number | null;
   currentTime: number | null;
   toneNow: number | null;
+  destMuted: boolean | null;
+  destVolDb: number | null;
+  destMatchesCtx: boolean | null;
   masterVolumeDb: number | null;
   masterMuted: boolean | null;
   melodicSynthCount: number;
@@ -75,6 +79,7 @@ function volumePercentToDb(percent: number): number {
 
 export class BandAudioEngine {
   private initialized = false;
+  private gestureContextBound = false;
   private isPlaying = false;
   private repeatEventId: number | null = null;
   private stepCounter = 0;
@@ -446,6 +451,38 @@ export class BandAudioEngine {
         }
       }
 
+      if (typeof window !== 'undefined' && !this.gestureContextBound && !this.initialized) {
+        try {
+          const win = window as Window & {
+            webkitAudioContext?: typeof AudioContext;
+          };
+          const NativeAudioCtx = window.AudioContext || win.webkitAudioContext;
+          if (NativeAudioCtx && typeof Tone.setContext === 'function') {
+            const nativeCtx = new NativeAudioCtx();
+            if (typeof Tone.Context === 'function') {
+              Tone.setContext(new Tone.Context({ context: nativeCtx }));
+            } else {
+              Tone.setContext(nativeCtx);
+            }
+            this.gestureContextBound = true;
+          }
+        } catch (err) {
+          this.recordError('bindGestureContext', err);
+        }
+
+        try {
+          if (typeof Tone.getDestination === 'function') {
+            const dest = Tone.getDestination();
+            dest.mute = false;
+            if (!Number.isFinite(dest.volume.value) || dest.volume.value < -30) {
+              dest.volume.value = 0;
+            }
+          }
+        } catch (err) {
+          this.recordError('resetDestination', err);
+        }
+      }
+
       // Call Tone.start() synchronously to preserve the user-gesture call stack.
       const startPromise = Tone.start();
 
@@ -478,11 +515,16 @@ export class BandAudioEngine {
     let sampleRate: number | null = null;
     let currentTime: number | null = null;
     let toneNow: number | null = null;
+    let destMuted: boolean | null = null;
+    let destVolDb: number | null = null;
+    let destMatchesCtx: boolean | null = null;
+    let currentRaw: unknown = undefined;
     try {
       if (typeof Tone.getContext === 'function') {
         const raw = Tone.getContext()?.rawContext as
           | { state?: string; sampleRate?: number; currentTime?: number }
           | undefined;
+        currentRaw = raw;
         if (raw) {
           rawState = raw.state ?? 'unknown';
           sampleRate = typeof raw.sampleRate === 'number' ? raw.sampleRate : null;
@@ -494,6 +536,21 @@ export class BandAudioEngine {
       }
     } catch {
       rawState = 'error';
+    }
+    try {
+      if (typeof Tone.getDestination === 'function') {
+        const dest = Tone.getDestination();
+        destMuted = dest.mute;
+        destVolDb = Number.isFinite(dest.volume.value)
+          ? Number(dest.volume.value.toFixed(1))
+          : dest.volume.value;
+        destMatchesCtx =
+          currentRaw !== undefined && dest.context?.rawContext === currentRaw;
+      }
+    } catch {
+      destMuted = null;
+      destVolDb = null;
+      destMatchesCtx = null;
     }
     try {
       if (typeof Tone.now === 'function') {
@@ -510,10 +567,14 @@ export class BandAudioEngine {
     return {
       initialized: this.initialized,
       isPlaying: this.isPlaying,
+      gestureBound: this.gestureContextBound,
       rawState,
       sampleRate,
       currentTime,
       toneNow,
+      destMuted,
+      destVolDb,
+      destMatchesCtx,
       masterVolumeDb: this.masterVolume
         ? Number(this.masterVolume.volume.value.toFixed(1))
         : null,
@@ -564,10 +625,53 @@ export class BandAudioEngine {
     }
   }
 
+  public async testToneRawContextBeep(): Promise<string> {
+    if (typeof window === 'undefined') return 'ERR: no window';
+    try {
+      await this.unlockAudio();
+      const raw = Tone.getContext().rawContext as AudioContext;
+      if (!raw || typeof raw.createOscillator !== 'function') {
+        return 'ERR: Tone rawContext unavailable';
+      }
+      if (raw.state !== 'running') {
+        await raw.resume();
+      }
+      const osc = raw.createOscillator();
+      const gain = raw.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 440;
+      gain.gain.value = 0.25;
+      osc.connect(gain);
+      gain.connect(raw.destination);
+      const t0 = raw.currentTime;
+      osc.start(t0);
+      osc.stop(t0 + 0.3);
+      window.setTimeout(() => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          /* ignore cleanup errors */
+        }
+      }, 600);
+      return `OK (${raw.state}, ${raw.sampleRate}Hz)`;
+    } catch (err) {
+      this.recordError('testToneRawContextBeep', err);
+      const msg = err instanceof Error ? err.message : String(err);
+      return `ERR: ${msg}`;
+    }
+  }
+
   public async testToneDirectBeep(): Promise<string> {
     try {
-      const startPromise = Tone.start();
-      await startPromise;
+      await this.unlockAudio();
+      if (typeof Tone.getDestination === 'function') {
+        const dest = Tone.getDestination();
+        dest.mute = false;
+        if (!Number.isFinite(dest.volume.value) || dest.volume.value < -30) {
+          dest.volume.value = 0;
+        }
+      }
       const tempSynth = new Tone.Synth().toDestination();
       tempSynth.triggerAttackRelease('C5', '4n');
       if (typeof window !== 'undefined') {

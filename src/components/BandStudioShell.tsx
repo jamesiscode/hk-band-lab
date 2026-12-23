@@ -664,12 +664,14 @@ export function BandStudioShell() {
         void bandAudio.unlockAudio();
       }
     };
-    window.addEventListener('pointerdown', wakeAudio, { passive: true });
-    window.addEventListener('touchstart', wakeAudio, { passive: true });
+    window.addEventListener('click', wakeAudio, { passive: true });
+    window.addEventListener('touchend', wakeAudio, { passive: true });
+    window.addEventListener('pointerup', wakeAudio, { passive: true });
     window.addEventListener('keydown', wakeAudio, { passive: true });
     return () => {
-      window.removeEventListener('pointerdown', wakeAudio);
-      window.removeEventListener('touchstart', wakeAudio);
+      window.removeEventListener('click', wakeAudio);
+      window.removeEventListener('touchend', wakeAudio);
+      window.removeEventListener('pointerup', wakeAudio);
       window.removeEventListener('keydown', wakeAudio);
     };
   }, []);
@@ -2392,7 +2394,7 @@ export function BandStudioShell() {
                   </span>
                   <div className="flex items-center gap-1.5">
                     <span className="rounded-full bg-slate-200/80 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700">
-                      diag-1
+                      diag-2
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
@@ -2412,6 +2414,12 @@ export function BandStudioShell() {
                     <strong>{audioDiag ? String(audioDiag.initialized) : '—'}</strong> · sr:{' '}
                     <strong>{audioDiag?.sampleRate ?? '—'}</strong> · t:{' '}
                     <strong>{audioDiag?.currentTime ?? '—'}</strong>
+                  </div>
+                  <div>
+                    bound: <strong>{audioDiag ? String(audioDiag.gestureBound) : '—'}</strong> · destMute:{' '}
+                    <strong>{audioDiag ? String(audioDiag.destMuted) : '—'}</strong> · destVol:{' '}
+                    <strong>{audioDiag?.destVolDb ?? '—'}</strong> · sameCtx:{' '}
+                    <strong>{audioDiag ? String(audioDiag.destMatchesCtx) : '—'}</strong>
                   </div>
                   <div>
                     master: <strong>{song.masterVolume}%</strong> · muted:{' '}
@@ -2440,7 +2448,7 @@ export function BandStudioShell() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   <button
                     type="button"
                     onClick={async () => {
@@ -2451,6 +2459,17 @@ export function BandStudioShell() {
                     className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
                   >
                     Raw Beep
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await bandAudio.testToneRawContextBeep();
+                      setAudioTestResult(`toneRaw: ${res}`);
+                      setAudioDiag(bandAudio.getDiagnostics());
+                    }}
+                    className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
+                  >
+                    ToneRaw
                   </button>
                   <button
                     type="button"
