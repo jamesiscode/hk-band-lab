@@ -12,6 +12,21 @@ export interface SongRef {
   current: BandSong;
 }
 
+export interface AudioDiagnostics {
+  initialized: boolean;
+  isPlaying: boolean;
+  rawState: string;
+  sampleRate: number | null;
+  currentTime: number | null;
+  toneNow: number | null;
+  masterVolumeDb: number | null;
+  masterMuted: boolean | null;
+  melodicSynthCount: number;
+  hasPercussion: boolean;
+  lastError: string | null;
+  userAgent: string;
+}
+
 const ALL_INSTRUMENT_IDS: readonly InstrumentId[] = [
   'woodblock',
   'triangle_tambourine',
@@ -63,6 +78,7 @@ export class BandAudioEngine {
   private isPlaying = false;
   private repeatEventId: number | null = null;
   private stepCounter = 0;
+  private lastError: string | null = null;
 
   private masterVolume: Tone.Volume | null = null;
   private recorder: Tone.Recorder | null = null;
@@ -76,6 +92,12 @@ export class BandAudioEngine {
   private disposables: Array<{ dispose: () => void }> = [];
   private lastVoiceTime: Record<string, number> = {};
   private lastSong: BandSong | null = null;
+
+  private recordError(scope: string, err: unknown): void {
+    const msg = err instanceof Error ? err.message : String(err);
+    this.lastError = `[${scope}] ${msg}`;
+    console.warn(`[BandAudioEngine] ${scope}:`, err);
+  }
 
   private ensureInitialized(): void {
     if (this.initialized) return;
@@ -388,7 +410,7 @@ export class BandAudioEngine {
 
     this.initialized = true;
     } catch (err) {
-      console.warn('[BandAudioEngine] Failed to initialize audio graph:', err);
+      this.recordError('ensureInitialized', err);
     }
   }
 
@@ -419,7 +441,7 @@ export class BandAudioEngine {
           try {
             nav.audioSession.type = 'playback';
           } catch (err) {
-            console.warn('[BandAudioEngine] Could not set audioSession.type:', err);
+            this.recordError('audioSession', err);
           }
         }
       }
@@ -435,20 +457,141 @@ export class BandAudioEngine {
             | undefined;
           if (raw && raw.state !== 'running' && typeof raw.resume === 'function') {
             resumePromise = raw.resume().catch((err) => {
-              console.warn('[BandAudioEngine] AudioContext.resume() failed:', err);
+              this.recordError('raw.resume', err);
             });
           }
         } catch (err) {
-          console.warn('[BandAudioEngine] Failed to inspect raw AudioContext:', err);
+          this.recordError('rawContext', err);
         }
       }
 
       await startPromise;
       if (resumePromise) await resumePromise;
     } catch (err) {
-      console.warn('[BandAudioEngine] unlockAudio() failed:', err);
+      this.recordError('Tone.start', err);
     }
     this.ensureInitialized();
+  }
+
+  public getDiagnostics(): AudioDiagnostics {
+    let rawState = 'none';
+    let sampleRate: number | null = null;
+    let currentTime: number | null = null;
+    let toneNow: number | null = null;
+    try {
+      if (typeof Tone.getContext === 'function') {
+        const raw = Tone.getContext()?.rawContext as
+          | { state?: string; sampleRate?: number; currentTime?: number }
+          | undefined;
+        if (raw) {
+          rawState = raw.state ?? 'unknown';
+          sampleRate = typeof raw.sampleRate === 'number' ? raw.sampleRate : null;
+          currentTime =
+            typeof raw.currentTime === 'number'
+              ? Number(raw.currentTime.toFixed(2))
+              : null;
+        }
+      }
+    } catch {
+      rawState = 'error';
+    }
+    try {
+      if (typeof Tone.now === 'function') {
+        const n = Tone.now();
+        toneNow = Number.isFinite(n) ? Number(n.toFixed(2)) : null;
+      }
+    } catch {
+      toneNow = null;
+    }
+    const ua =
+      typeof navigator !== 'undefined' && navigator.userAgent
+        ? navigator.userAgent.slice(0, 120)
+        : 'node';
+    return {
+      initialized: this.initialized,
+      isPlaying: this.isPlaying,
+      rawState,
+      sampleRate,
+      currentTime,
+      toneNow,
+      masterVolumeDb: this.masterVolume
+        ? Number(this.masterVolume.volume.value.toFixed(1))
+        : null,
+      masterMuted: this.masterVolume ? this.masterVolume.mute : null,
+      melodicSynthCount: Object.keys(this.melodicSynths).length,
+      hasPercussion: this.percussion !== null,
+      lastError: this.lastError,
+      userAgent: ua,
+    };
+  }
+
+  public async testRawWebAudioBeep(): Promise<string> {
+    if (typeof window === 'undefined') return 'ERR: no window';
+    try {
+      const win = window as Window & {
+        webkitAudioContext?: typeof AudioContext;
+      };
+      const AudioCtx = window.AudioContext || win.webkitAudioContext;
+      if (!AudioCtx) return 'ERR: AudioContext unavailable';
+      const ctx = new AudioCtx();
+      if (ctx.state !== 'running') {
+        await ctx.resume();
+      }
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 440;
+      gain.gain.value = 0.25;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      const t0 = ctx.currentTime;
+      osc.start(t0);
+      osc.stop(t0 + 0.3);
+      window.setTimeout(() => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+          void ctx.close();
+        } catch {
+          /* ignore cleanup errors */
+        }
+      }, 600);
+      return `OK (${ctx.state}, ${ctx.sampleRate}Hz)`;
+    } catch (err) {
+      this.recordError('testRawWebAudioBeep', err);
+      const msg = err instanceof Error ? err.message : String(err);
+      return `ERR: ${msg}`;
+    }
+  }
+
+  public async testToneDirectBeep(): Promise<string> {
+    try {
+      const startPromise = Tone.start();
+      await startPromise;
+      const tempSynth = new Tone.Synth().toDestination();
+      tempSynth.triggerAttackRelease('C5', '4n');
+      if (typeof window !== 'undefined') {
+        window.setTimeout(() => {
+          try {
+            tempSynth.dispose();
+          } catch {
+            /* ignore cleanup errors */
+          }
+        }, 800);
+      } else {
+        tempSynth.dispose();
+      }
+      const state =
+        typeof Tone.getContext === 'function'
+          ? ((Tone.getContext()?.rawContext as { state?: string } | undefined)
+              ?.state ?? 'unknown')
+          : 'mock';
+      return `OK (state=${state})`;
+    } catch (err) {
+      this.recordError('testToneDirectBeep', err);
+      const msg = err instanceof Error ? err.message : String(err);
+      return `ERR: ${msg}`;
+    }
   }
 
   private safeVoiceTime(voiceKey: string, requestedTime?: number): number {
@@ -589,36 +732,40 @@ export class BandAudioEngine {
   ): void {
     if (rows.length === 0) return;
 
-    if (
-      instrumentId === 'woodblock' ||
-      instrumentId === 'triangle_tambourine' ||
-      instrumentId === 'chinese_drum'
-    ) {
-      for (const row of rows) {
-        if (row >= 0 && row <= 2) {
-          this.triggerPercussionRow(instrumentId, row, time);
+    try {
+      if (
+        instrumentId === 'woodblock' ||
+        instrumentId === 'triangle_tambourine' ||
+        instrumentId === 'chinese_drum'
+      ) {
+        for (const row of rows) {
+          if (row >= 0 && row <= 2) {
+            this.triggerPercussionRow(instrumentId, row, time);
+          }
         }
+        return;
       }
-      return;
+
+      const synth = this.melodicSynths[instrumentId];
+      if (!synth) return;
+
+      const scaleNotes = getScaleNotes(scale);
+      const octaveShift = this.getOctaveShift(instrumentId);
+      const notes = rows
+        .filter((r) => r >= 0 && r < scaleNotes.length)
+        .map((r) => transposeNoteOctave(scaleNotes[r], octaveShift));
+
+      if (notes.length === 0) return;
+
+      const t =
+        time !== undefined
+          ? time
+          : this.safeVoiceTime(`poly_${instrumentId}`, undefined);
+
+      synth.triggerAttackRelease(notes, this.getNoteDuration(instrumentId), t, 0.85);
+    } catch (err) {
+      this.recordError('triggerInstrumentStep', err);
     }
-
-    const synth = this.melodicSynths[instrumentId];
-    if (!synth) return;
-
-    const scaleNotes = getScaleNotes(scale);
-    const octaveShift = this.getOctaveShift(instrumentId);
-    const notes = rows
-      .filter((r) => r >= 0 && r < scaleNotes.length)
-      .map((r) => transposeNoteOctave(scaleNotes[r], octaveShift));
-
-    if (notes.length === 0) return;
-
-    const t =
-      time !== undefined
-        ? time
-        : this.safeVoiceTime(`poly_${instrumentId}`, undefined);
-
-    synth.triggerAttackRelease(notes, this.getNoteDuration(instrumentId), t, 0.85);
   }
 
   private triggerCountInClick(time: number, isAccent: boolean): void {
