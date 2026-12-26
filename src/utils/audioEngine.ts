@@ -16,6 +16,7 @@ export interface AudioDiagnostics {
   initialized: boolean;
   isPlaying: boolean;
   gestureBound: boolean;
+  contextCreatedBy: string;
   rawState: string;
   sampleRate: number | null;
   currentTime: number | null;
@@ -81,6 +82,7 @@ export class BandAudioEngine {
   private initialized = false;
   private gestureContextBound = false;
   private hasBoundContext = false;
+  private contextCreatedBy = 'none';
   private nativeContext: AudioContext | null = null;
   private unlockPromise: Promise<void> | null = null;
   private isPlaying = false;
@@ -493,7 +495,7 @@ export class BandAudioEngine {
     return this.isAudioRunning();
   }
 
-  public async unlockAudio(): Promise<void> {
+  public async unlockAudio(source?: string): Promise<void> {
     if (this.unlockPromise) {
       return this.unlockPromise;
     }
@@ -542,6 +544,7 @@ export class BandAudioEngine {
                   bind(false);
                 }
                 this.nativeContext = nativeCtx;
+                this.contextCreatedBy = source ?? 'unknown';
                 this.hasBoundContext = true;
               }
             } catch (err) {
@@ -636,6 +639,7 @@ export class BandAudioEngine {
         initialized: false,
         isPlaying: this.isPlaying,
         gestureBound: false,
+        contextCreatedBy: this.contextCreatedBy,
         rawState: 'unbound',
         sampleRate: null,
         currentTime: null,
@@ -705,6 +709,7 @@ export class BandAudioEngine {
       initialized: this.initialized,
       isPlaying: this.isPlaying,
       gestureBound: this.gestureContextBound,
+      contextCreatedBy: this.contextCreatedBy,
       rawState,
       sampleRate,
       currentTime,
@@ -794,6 +799,112 @@ export class BandAudioEngine {
       return `OK (${raw.state}, ${raw.sampleRate}Hz)`;
     } catch (err) {
       this.recordError('testToneRawContextBeep', err);
+      const msg = err instanceof Error ? err.message : String(err);
+      return `ERR: ${msg}`;
+    }
+  }
+
+  public async testIsolatedRawBeep(): Promise<string> {
+    if (typeof window === 'undefined') return 'ERR: no window';
+    try {
+      await this.unlockAudio('diag-iso');
+      const raw = Tone.getContext().rawContext as AudioContext;
+      if (!raw || typeof raw.createOscillator !== 'function') {
+        return 'ERR: Tone rawContext unavailable';
+      }
+      if (raw.state !== 'running') {
+        await raw.resume();
+      }
+
+      const destOut =
+        typeof Tone.getDestination === 'function'
+          ? Tone.getDestination().output
+          : null;
+
+      let hasNaN = false;
+      let hasInf = false;
+      let maxAbs = 0;
+      let probeErr: string | null = null;
+      if (destOut && typeof raw.createAnalyser === 'function') {
+        let analyser: AnalyserNode | null = null;
+        try {
+          analyser = raw.createAnalyser();
+          analyser.fftSize = 2048;
+          destOut.connect(analyser);
+          await new Promise<void>((resolve) => {
+            window.setTimeout(resolve, 60);
+          });
+          const buf = new Float32Array(analyser.fftSize);
+          analyser.getFloatTimeDomainData(buf);
+          for (let i = 0; i < buf.length; i++) {
+            const v = buf[i];
+            if (Number.isNaN(v)) {
+              hasNaN = true;
+            } else if (!Number.isFinite(v)) {
+              hasInf = true;
+            } else {
+              const a = Math.abs(v);
+              if (a > maxAbs) maxAbs = a;
+            }
+          }
+        } catch (err) {
+          probeErr = err instanceof Error ? err.message : String(err);
+        } finally {
+          if (analyser) {
+            try {
+              destOut.disconnect(analyser);
+            } catch {
+              /* ignore disconnect errors */
+            }
+            try {
+              analyser.disconnect();
+            } catch {
+              /* ignore disconnect errors */
+            }
+          }
+        }
+      }
+
+      let disconnected = false;
+      if (destOut) {
+        try {
+          destOut.disconnect(raw.destination);
+          disconnected = true;
+        } catch {
+          disconnected = false;
+        }
+      }
+
+      const osc = raw.createOscillator();
+      const gain = raw.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 440;
+      gain.gain.value = 0.25;
+      osc.connect(gain);
+      gain.connect(raw.destination);
+      const t0 = raw.currentTime;
+      osc.start(t0);
+      osc.stop(t0 + 0.3);
+      window.setTimeout(() => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          /* ignore cleanup errors */
+        }
+        if (disconnected && destOut && raw.state !== 'closed') {
+          try {
+            destOut.connect(raw.destination);
+          } catch {
+            /* ignore reconnect errors */
+          }
+        }
+      }, 600);
+
+      const errSuffix = probeErr ? `, probeErr=${probeErr}` : '';
+      return `OK (by=${this.contextCreatedBy}, nan=${hasNaN}, inf=${hasInf}, max=${maxAbs.toFixed(4)}, dc=${disconnected}${errSuffix})`;
+    } catch (err) {
+      this.recordError('testIsolatedRawBeep', err);
       const msg = err instanceof Error ? err.message : String(err);
       return `ERR: ${msg}`;
     }

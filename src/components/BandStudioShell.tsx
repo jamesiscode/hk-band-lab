@@ -661,9 +661,9 @@ export function BandStudioShell() {
   }, []);
 
   useEffect(() => {
-    const wakeAudio = () => {
+    const wakeAudio = (e: Event) => {
       if (!bandAudio.isAudioRunning()) {
-        void bandAudio.unlockAudio();
+        void bandAudio.unlockAudio(e.type);
       }
     };
     window.addEventListener('click', wakeAudio, { passive: true });
@@ -2430,7 +2430,7 @@ export function BandStudioShell() {
                   </span>
                   <div className="flex items-center gap-1.5">
                     <span className="rounded-full bg-slate-200/80 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700">
-                      diag-3
+                      diag-4
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
@@ -2452,7 +2452,8 @@ export function BandStudioShell() {
                     <strong>{audioDiag?.currentTime ?? '—'}</strong>
                   </div>
                   <div>
-                    bound: <strong>{audioDiag ? String(audioDiag.gestureBound) : '—'}</strong> · destMute:{' '}
+                    bound: <strong>{audioDiag ? String(audioDiag.gestureBound) : '—'}</strong> · by:{' '}
+                    <strong>{audioDiag?.contextCreatedBy ?? '—'}</strong> · destMute:{' '}
                     <strong>{audioDiag ? String(audioDiag.destMuted) : '—'}</strong> · destVol:{' '}
                     <strong>{audioDiag?.destVolDb ?? '—'}</strong> · sameCtx:{' '}
                     <strong>{audioDiag ? String(audioDiag.destMatchesCtx) : '—'}</strong>
@@ -2484,7 +2485,7 @@ export function BandStudioShell() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
                   <button
                     type="button"
                     onClick={async () => {
@@ -2506,6 +2507,17 @@ export function BandStudioShell() {
                     className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
                   >
                     ToneRaw
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await bandAudio.testIsolatedRawBeep();
+                      setAudioTestResult(`isoRaw: ${res}`);
+                      setAudioDiag(bandAudio.getDiagnostics());
+                    }}
+                    className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Iso Raw
                   </button>
                   <button
                     type="button"
