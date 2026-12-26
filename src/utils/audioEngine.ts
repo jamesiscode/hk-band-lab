@@ -91,6 +91,11 @@ export class BandAudioEngine {
   private lastError: string | null = null;
 
   private masterVolume: Tone.Volume | null = null;
+  private limiterNode: Tone.Limiter | null = null;
+  private erhuVibratoNode: Tone.Vibrato | null = null;
+  private diziVibratoNode: Tone.Vibrato | null = null;
+  private erhuTrimNode: Tone.Volume | null = null;
+  private diziTrimNode: Tone.Volume | null = null;
   private recorder: Tone.Recorder | null = null;
   private isRecording = false;
   private channels: Partial<Record<InstrumentId, Tone.Volume>> = {};
@@ -144,6 +149,11 @@ export class BandAudioEngine {
     this.countInWoodblock = null;
     this.uiChimeSynth = null;
     this.masterVolume = null;
+    this.limiterNode = null;
+    this.erhuVibratoNode = null;
+    this.diziVibratoNode = null;
+    this.erhuTrimNode = null;
+    this.diziTrimNode = null;
     this.recorder = null;
     this.isRecording = false;
     this.lastVoiceTime = {};
@@ -168,6 +178,7 @@ export class BandAudioEngine {
     const limiter = new Tone.Limiter(-1).toDestination();
     const master = new Tone.Volume(volumePercentToDb(85)).connect(limiter);
     this.masterVolume = master;
+    this.limiterNode = limiter;
     this.disposables.push(limiter, master);
 
     const countInFilter = new Tone.Filter(1850, 'bandpass', -12);
@@ -423,6 +434,10 @@ export class BandAudioEngine {
     // 10. Dizi (authentic "di mo" bamboo membrane buzz, 1 octave up)
     const diziTrim = new Tone.Volume(-3).connect(this.channels.dizi!);
     const diziVibrato = new Tone.Vibrato(5.5, 0.14).connect(diziTrim);
+    this.erhuVibratoNode = erhuVibrato;
+    this.diziVibratoNode = diziVibrato;
+    this.erhuTrimNode = erhuTrim;
+    this.diziTrimNode = diziTrim;
     const dizi = new Tone.PolySynth(Tone.FMSynth, {
       harmonicity: 2.0,
       modulationIndex: 1.4,
@@ -802,6 +817,109 @@ export class BandAudioEngine {
       const msg = err instanceof Error ? err.message : String(err);
       return `ERR: ${msg}`;
     }
+  }
+
+  private async playRawBeepWithTempDisconnect(
+    label: string,
+    disconnectFn: () => boolean,
+    reconnectFn: () => void
+  ): Promise<string> {
+    if (typeof window === 'undefined') return 'ERR: no window';
+    try {
+      await this.unlockAudio('diag-bisect');
+      const raw = Tone.getContext().rawContext as AudioContext;
+      if (!raw || typeof raw.createOscillator !== 'function') {
+        return 'ERR: Tone rawContext unavailable';
+      }
+      if (raw.state !== 'running') {
+        await raw.resume();
+      }
+      let dc = false;
+      try {
+        dc = disconnectFn();
+      } catch {
+        dc = false;
+      }
+      const osc = raw.createOscillator();
+      const gain = raw.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 440;
+      gain.gain.value = 0.25;
+      osc.connect(gain);
+      gain.connect(raw.destination);
+      osc.start();
+      osc.stop(raw.currentTime + 0.3);
+      setTimeout(() => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          /* ignore */
+        }
+        try {
+          if (raw.state !== 'closed') reconnectFn();
+        } catch {
+          /* ignore */
+        }
+      }, 600);
+      return `OK (${label}, dc=${dc}, ${raw.state})`;
+    } catch (err) {
+      this.recordError('playRawBeepWithTempDisconnect', err);
+      const msg = err instanceof Error ? err.message : String(err);
+      return `ERR: ${msg}`;
+    }
+  }
+
+  public async testRawWithoutVibrato(): Promise<string> {
+    return this.playRawBeepWithTempDisconnect(
+      'no-vibrato',
+      () => {
+        const ev = this.erhuVibratoNode, et = this.erhuTrimNode;
+        const dv = this.diziVibratoNode, dt = this.diziTrimNode;
+        if (!ev || !et || !dv || !dt) return false;
+        ev.disconnect(et);
+        dv.disconnect(dt);
+        return true;
+      },
+      () => {
+        if (this.erhuVibratoNode && this.erhuTrimNode) {
+          this.erhuVibratoNode.connect(this.erhuTrimNode);
+        }
+        if (this.diziVibratoNode && this.diziTrimNode) {
+          this.diziVibratoNode.connect(this.diziTrimNode);
+        }
+      }
+    );
+  }
+
+  public async testRawWithoutMaster(): Promise<string> {
+    return this.playRawBeepWithTempDisconnect(
+      'no-master',
+      () => {
+        if (!this.masterVolume || !this.limiterNode) return false;
+        this.masterVolume.disconnect(this.limiterNode);
+        return true;
+      },
+      () => {
+        if (this.masterVolume && this.limiterNode) {
+          this.masterVolume.connect(this.limiterNode);
+        }
+      }
+    );
+  }
+
+  public async testRawWithoutLimiter(): Promise<string> {
+    return this.playRawBeepWithTempDisconnect(
+      'no-limiter',
+      () => {
+        if (!this.limiterNode) return false;
+        this.limiterNode.disconnect(Tone.getDestination());
+        return true;
+      },
+      () => {
+        if (this.limiterNode) this.limiterNode.connect(Tone.getDestination());
+      }
+    );
   }
 
   public async testIsolatedRawBeep(): Promise<string> {

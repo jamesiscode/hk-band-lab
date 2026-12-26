@@ -2430,7 +2430,7 @@ export function BandStudioShell() {
                   </span>
                   <div className="flex items-center gap-1.5">
                     <span className="rounded-full bg-slate-200/80 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700">
-                      diag-4
+                      diag-5
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
@@ -2518,6 +2518,39 @@ export function BandStudioShell() {
                     className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
                   >
                     Iso Raw
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await bandAudio.testRawWithoutVibrato();
+                      setAudioTestResult(`noVib: ${res}`);
+                      setAudioDiag(bandAudio.getDiagnostics());
+                    }}
+                    className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
+                  >
+                    No Vib
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await bandAudio.testRawWithoutMaster();
+                      setAudioTestResult(`noMaster: ${res}`);
+                      setAudioDiag(bandAudio.getDiagnostics());
+                    }}
+                    className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
+                  >
+                    No Master
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await bandAudio.testRawWithoutLimiter();
+                      setAudioTestResult(`noLim: ${res}`);
+                      setAudioDiag(bandAudio.getDiagnostics());
+                    }}
+                    className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
+                  >
+                    No Lim
                   </button>
                   <button
                     type="button"
