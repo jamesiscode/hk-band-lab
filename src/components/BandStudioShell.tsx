@@ -666,12 +666,10 @@ export function BandStudioShell() {
     };
     window.addEventListener('click', wakeAudio, { passive: true });
     window.addEventListener('touchend', wakeAudio, { passive: true });
-    window.addEventListener('pointerup', wakeAudio, { passive: true });
     window.addEventListener('keydown', wakeAudio, { passive: true });
     return () => {
       window.removeEventListener('click', wakeAudio);
       window.removeEventListener('touchend', wakeAudio);
-      window.removeEventListener('pointerup', wakeAudio);
       window.removeEventListener('keydown', wakeAudio);
     };
   }, []);
@@ -2394,7 +2392,7 @@ export function BandStudioShell() {
                   </span>
                   <div className="flex items-center gap-1.5">
                     <span className="rounded-full bg-slate-200/80 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700">
-                      diag-2
+                      diag-3
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${

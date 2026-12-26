@@ -80,6 +80,9 @@ function volumePercentToDb(percent: number): number {
 export class BandAudioEngine {
   private initialized = false;
   private gestureContextBound = false;
+  private hasBoundContext = false;
+  private nativeContext: AudioContext | null = null;
+  private unlockPromise: Promise<void> | null = null;
   private isPlaying = false;
   private repeatEventId: number | null = null;
   private stepCounter = 0;
@@ -104,7 +107,59 @@ export class BandAudioEngine {
     console.warn(`[BandAudioEngine] ${scope}:`, err);
   }
 
+  private isRawContextClosed(): boolean {
+    if (this.nativeContext) {
+      return this.nativeContext.state === 'closed';
+    }
+    if (
+      (this.hasBoundContext || this.initialized) &&
+      typeof Tone.getContext === 'function'
+    ) {
+      try {
+        const raw = Tone.getContext()?.rawContext as
+          | { state?: string }
+          | undefined;
+        return raw?.state === 'closed';
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  private clearAudioGraphRefs(): void {
+    for (const node of this.disposables) {
+      try {
+        node.dispose();
+      } catch {
+        /* ignore cleanup errors */
+      }
+    }
+    this.disposables = [];
+    this.channels = {};
+    this.melodicSynths = {};
+    this.percussion = null;
+    this.countInWoodblock = null;
+    this.uiChimeSynth = null;
+    this.masterVolume = null;
+    this.recorder = null;
+    this.isRecording = false;
+    this.lastVoiceTime = {};
+    this.initialized = false;
+  }
+
+  private resetForClosedContext(): void {
+    this.dispose();
+    this.nativeContext = null;
+    this.hasBoundContext = false;
+    this.gestureContextBound = false;
+  }
+
   private ensureInitialized(): void {
+    if (this.isRawContextClosed()) {
+      this.resetForClosedContext();
+      return;
+    }
     if (this.initialized) return;
 
     try {
@@ -415,17 +470,19 @@ export class BandAudioEngine {
 
     this.initialized = true;
     } catch (err) {
+      this.clearAudioGraphRefs();
       this.recordError('ensureInitialized', err);
     }
   }
 
   public isAudioRunning(): boolean {
+    if (!this.hasBoundContext && !this.initialized) return false;
     try {
       if (typeof Tone.getContext !== 'function') return this.initialized;
-      const raw = Tone.getContext()?.rawContext as
+      const raw = (this.nativeContext ?? Tone.getContext()?.rawContext) as
         | { state?: string }
         | undefined;
-      return raw?.state === 'running';
+      return raw?.state === 'running' && this.initialized;
     } catch {
       return false;
     }
@@ -437,62 +494,98 @@ export class BandAudioEngine {
   }
 
   public async unlockAudio(): Promise<void> {
-    try {
-      if (typeof navigator !== 'undefined') {
-        const nav = navigator as Navigator & {
-          audioSession?: { type?: string };
-        };
-        if (nav.audioSession) {
-          try {
-            nav.audioSession.type = 'playback';
-          } catch (err) {
-            this.recordError('audioSession', err);
-          }
-        }
-      }
-
-      if (typeof window !== 'undefined' && !this.gestureContextBound && !this.initialized) {
-        try {
-          const win = window as Window & {
-            webkitAudioContext?: typeof AudioContext;
+    if (this.unlockPromise) {
+      return this.unlockPromise;
+    }
+    const run = (async () => {
+      try {
+        if (typeof navigator !== 'undefined') {
+          const nav = navigator as Navigator & {
+            audioSession?: { type?: string };
           };
-          const NativeAudioCtx = window.AudioContext || win.webkitAudioContext;
-          if (NativeAudioCtx && typeof Tone.setContext === 'function') {
-            const nativeCtx = new NativeAudioCtx();
-            if (typeof Tone.Context === 'function') {
-              Tone.setContext(new Tone.Context({ context: nativeCtx }));
-            } else {
-              Tone.setContext(nativeCtx);
-            }
-            this.gestureContextBound = true;
-          }
-        } catch (err) {
-          this.recordError('bindGestureContext', err);
-        }
-
-        try {
-          if (typeof Tone.getDestination === 'function') {
-            const dest = Tone.getDestination();
-            dest.mute = false;
-            if (!Number.isFinite(dest.volume.value) || dest.volume.value < -30) {
-              dest.volume.value = 0;
+          if (nav.audioSession) {
+            try {
+              nav.audioSession.type = 'playback';
+            } catch (err) {
+              this.recordError('audioSession', err);
             }
           }
-        } catch (err) {
-          this.recordError('resetDestination', err);
         }
-      }
 
-      // Call Tone.start() synchronously to preserve the user-gesture call stack.
-      const startPromise = Tone.start();
+        if (this.isRawContextClosed()) {
+          this.resetForClosedContext();
+        }
 
-      let resumePromise: Promise<void> | undefined;
-      if (typeof Tone.getContext === 'function') {
+        if (typeof window !== 'undefined') {
+          if (!this.nativeContext) {
+            try {
+              const win = window as Window & {
+                webkitAudioContext?: typeof AudioContext;
+              };
+              const NativeAudioCtx =
+                window.AudioContext || win.webkitAudioContext;
+              if (NativeAudioCtx && typeof Tone.setContext === 'function') {
+                const nativeCtx = new NativeAudioCtx();
+                const bind = (disposeOld: boolean) => {
+                  if (typeof Tone.Context === 'function') {
+                    Tone.setContext(
+                      new Tone.Context({ context: nativeCtx }),
+                      disposeOld
+                    );
+                  } else {
+                    Tone.setContext(nativeCtx, disposeOld);
+                  }
+                };
+                try {
+                  bind(true);
+                } catch {
+                  bind(false);
+                }
+                this.nativeContext = nativeCtx;
+                this.hasBoundContext = true;
+              }
+            } catch (err) {
+              this.recordError('bindGestureContext', err);
+            }
+
+            try {
+              if (
+                this.hasBoundContext &&
+                typeof Tone.getDestination === 'function'
+              ) {
+                const dest = Tone.getDestination();
+                dest.mute = false;
+                if (
+                  !Number.isFinite(dest.volume.value) ||
+                  dest.volume.value < -30
+                ) {
+                  dest.volume.value = 0;
+                }
+              }
+            } catch (err) {
+              this.recordError('resetDestination', err);
+            }
+          }
+        } else {
+          this.hasBoundContext = true;
+        }
+
+        // Call Tone.start() synchronously to preserve the user-gesture call stack.
+        const startPromise = Tone.start();
+
+        let resumePromise: Promise<void> | undefined;
         try {
-          const raw = Tone.getContext()?.rawContext as
+          const raw = (this.nativeContext ??
+            (typeof Tone.getContext === 'function'
+              ? Tone.getContext()?.rawContext
+              : undefined)) as
             | { state?: string; resume?: () => Promise<void> }
             | undefined;
-          if (raw && raw.state !== 'running' && typeof raw.resume === 'function') {
+          if (
+            raw &&
+            raw.state !== 'running' &&
+            typeof raw.resume === 'function'
+          ) {
             resumePromise = raw.resume().catch((err) => {
               this.recordError('raw.resume', err);
             });
@@ -500,17 +593,65 @@ export class BandAudioEngine {
         } catch (err) {
           this.recordError('rawContext', err);
         }
+
+        await startPromise;
+        if (resumePromise) await resumePromise;
+
+        try {
+          const raw = (this.nativeContext ??
+            (typeof Tone.getContext === 'function'
+              ? Tone.getContext()?.rawContext
+              : undefined)) as { state?: string } | undefined;
+          this.gestureContextBound = raw?.state === 'running';
+        } catch {
+          this.gestureContextBound = false;
+        }
+      } catch (err) {
+        this.recordError('Tone.start', err);
       }
 
-      await startPromise;
-      if (resumePromise) await resumePromise;
-    } catch (err) {
-      this.recordError('Tone.start', err);
+      this.ensureInitialized();
+      if (this.initialized && this.lastSong) {
+        this.applyMixer(this.lastSong);
+      }
+    })();
+
+    this.unlockPromise = run;
+    try {
+      await run;
+    } finally {
+      if (this.unlockPromise === run) {
+        this.unlockPromise = null;
+      }
     }
-    this.ensureInitialized();
   }
 
   public getDiagnostics(): AudioDiagnostics {
+    const ua =
+      typeof navigator !== 'undefined' && navigator.userAgent
+        ? navigator.userAgent.slice(0, 120)
+        : 'node';
+    if (!this.hasBoundContext && !this.initialized) {
+      return {
+        initialized: false,
+        isPlaying: this.isPlaying,
+        gestureBound: false,
+        rawState: 'unbound',
+        sampleRate: null,
+        currentTime: null,
+        toneNow: null,
+        destMuted: null,
+        destVolDb: null,
+        destMatchesCtx: null,
+        masterVolumeDb: null,
+        masterMuted: null,
+        melodicSynthCount: 0,
+        hasPercussion: false,
+        lastError: this.lastError,
+        userAgent: ua,
+      };
+    }
+
     let rawState = 'none';
     let sampleRate: number | null = null;
     let currentTime: number | null = null;
@@ -560,10 +701,6 @@ export class BandAudioEngine {
     } catch {
       toneNow = null;
     }
-    const ua =
-      typeof navigator !== 'undefined' && navigator.userAgent
-        ? navigator.userAgent.slice(0, 120)
-        : 'node';
     return {
       initialized: this.initialized,
       isPlaying: this.isPlaying,
@@ -741,7 +878,7 @@ export class BandAudioEngine {
 
   public updateLiveSong(song: BandSong): void {
     this.lastSong = song;
-    if (this.isPlaying) {
+    if (this.isPlaying && (this.hasBoundContext || this.initialized)) {
       const transport = Tone.getTransport();
       if (Math.abs(transport.bpm.value - song.bpm) > 0.01) {
         transport.bpm.value = song.bpm;
@@ -1000,6 +1137,9 @@ export class BandAudioEngine {
   public stop(): void {
     this.isPlaying = false;
     this.stepCounter = 0;
+    this.lastVoiceTime = {};
+
+    if (!this.hasBoundContext && !this.initialized) return;
 
     const transport = Tone.getTransport();
     if (this.repeatEventId !== null) {
@@ -1026,6 +1166,7 @@ export class BandAudioEngine {
   }
 
   public async startRecording(): Promise<boolean> {
+    await this.unlockAudio();
     this.ensureInitialized();
     if (!this.masterVolume || this.isRecording) return this.isRecording;
     try {
@@ -1084,19 +1225,7 @@ export class BandAudioEngine {
 
   public dispose(): void {
     this.stop();
-    for (const node of this.disposables) {
-      node.dispose();
-    }
-    this.disposables = [];
-    this.channels = {};
-    this.melodicSynths = {};
-    this.percussion = null;
-    this.countInWoodblock = null;
-    this.uiChimeSynth = null;
-    this.masterVolume = null;
-    this.recorder = null;
-    this.isRecording = false;
-    this.initialized = false;
+    this.clearAudioGraphRefs();
   }
 }
 
