@@ -79,6 +79,37 @@ function FullBandStage({
   const copy = I18N[locale];
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement | null>(null);
+  const [activeLocaleId, setActiveLocaleId] = useState<StageThemeId>(stageTheme);
+  const [prevLocaleId, setPrevLocaleId] = useState<StageThemeId | null>(null);
+  const [isRevealed, setIsRevealed] = useState(true);
+  const activeLocaleRef = useRef<StageThemeId>(stageTheme);
+
+  useEffect(() => {
+    if (stageTheme === activeLocaleRef.current) return;
+    const outgoing = activeLocaleRef.current;
+    activeLocaleRef.current = stageTheme;
+    setPrevLocaleId(outgoing);
+    setActiveLocaleId(stageTheme);
+    setIsRevealed(false);
+
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setIsRevealed(true);
+      });
+    });
+
+    const timer = window.setTimeout(() => {
+      setPrevLocaleId(null);
+    }, 700);
+
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+      window.clearTimeout(timer);
+    };
+  }, [stageTheme]);
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -287,23 +318,34 @@ function FullBandStage({
     );
   };
 
+  const activeBackdrop = STAGE_LOCALE_BY_ID[activeLocaleId];
+  const prevBackdrop = prevLocaleId ? STAGE_LOCALE_BY_ID[prevLocaleId] : null;
+  const mountedBackdrops =
+    prevBackdrop && prevBackdrop.id !== activeBackdrop.id
+      ? [prevBackdrop, activeBackdrop]
+      : [activeBackdrop];
+
   return (
     <section
       aria-label={copy.stageSubtitle}
       className="relative z-0 flex flex-1 min-h-[200px] sm:min-h-[260px] lg:min-h-[220px] xl:min-h-[250px] flex-col justify-end overflow-hidden bg-[#f7ebd8]"
     >
-      {/* Layer 1: Zero-flicker crisp preloaded local .webp backdrops */}
-      {HK_STAGE_LOCALES.map((t) => (
-        <img
-          key={t.id}
-          src={t.src}
-          alt=""
-          draggable={false}
-          className={`pointer-events-none absolute inset-0 h-full w-full object-cover object-center blur-0 saturate-95 contrast-100 transition-opacity duration-500 ${
-            t.id === stageTheme ? 'opacity-100' : 'opacity-0'
-          }`}
-        />
-      ))}
+      {/* Layer 1: Zero-flicker active + previous local .webp backdrops */}
+      {mountedBackdrops.map((t) => {
+        const isCurrent = t.id === activeBackdrop.id;
+        return (
+          <img
+            key={t.id}
+            src={t.src}
+            alt=""
+            draggable={false}
+            decoding="async"
+            className={`pointer-events-none absolute inset-0 h-full w-full object-cover object-center blur-0 saturate-95 contrast-100 transition-opacity duration-500 ${
+              isCurrent ? (isRevealed ? 'opacity-100' : 'opacity-0') : 'opacity-100'
+            }`}
+          />
+        );
+      })}
 
       {/* Layer 2: Smooth bottom ~18% vertical fade into cream stage terrace floor (#f7ebd8) */}
       <div

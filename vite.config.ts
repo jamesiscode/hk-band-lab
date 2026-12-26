@@ -11,10 +11,30 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["assets/*.webp", "icons/*.png", "icons/*.svg"],
       workbox: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,webp,woff,woff2}"],
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,webp,woff2}"],
+        globIgnores: ["**/noto-sans-tc-*.woff2"],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) =>
+              url.origin === self.location.origin &&
+              url.pathname.includes("noto-sans-tc") &&
+              url.pathname.endsWith(".woff2"),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "hk-fonts-tc-v1",
+              expiration: {
+                maxEntries: 150,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+        ],
       },
       manifest: {
         name: "HK Band Lab",

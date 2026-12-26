@@ -1,4 +1,4 @@
-FROM node:22-alpine
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
@@ -8,8 +8,21 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-EXPOSE 8080
-ENV PORT=8080
-ENV NODE_ENV=production
+FROM node:22-alpine AS runner
 
-CMD ["npm", "start"]
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV PORT=8080
+
+COPY package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+COPY --from=builder --chown=node:node /app/dist ./dist
+COPY --from=builder --chown=node:node /app/dist-server ./dist-server
+
+USER node
+
+EXPOSE 8080
+
+CMD ["node", "dist-server/server.js"]
