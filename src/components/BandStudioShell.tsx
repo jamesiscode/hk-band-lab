@@ -2453,7 +2453,7 @@ export function BandStudioShell() {
                   </span>
                   <div className="flex items-center gap-1.5">
                     <span className="rounded-full bg-slate-200/80 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700">
-                      diag-7
+                      diag-8
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${

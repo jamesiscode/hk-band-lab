@@ -193,6 +193,7 @@ export class BandAudioEngine {
       oscillator: { type: 'sine' },
       envelope: { attack: 0.004, decay: 0.24, sustain: 0.0, release: 0.18 },
     }).connect(uiChimeTrim);
+    uiChimeSynth.maxPolyphony = 4;
     this.uiChimeSynth = uiChimeSynth;
     this.disposables.push(uiChimeTrim, uiChimeSynth);
 
@@ -359,6 +360,7 @@ export class BandAudioEngine {
         release: 0.08,
       },
     }).connect(xylophoneTrim);
+    xylophone.maxPolyphony = 6;
 
     // 5. Soprano Recorder (pure sweet classroom woodwind, 1 octave up)
     const recorderTrim = new Tone.Volume(-3).connect(this.channels.recorder!);
@@ -369,6 +371,7 @@ export class BandAudioEngine {
       oscillator: { type: 'triangle' },
       envelope: { attack: 0.025, decay: 0.12, sustain: 0.7, release: 0.18 },
     }).connect(recorderFilter);
+    recorder.maxPolyphony = 4;
 
     // 6. Melodica & Piano (reedy accordion/keyboard pulse harmonics)
     const pianoTrim = new Tone.Volume(-4.5).connect(
@@ -381,6 +384,7 @@ export class BandAudioEngine {
       oscillator: { type: 'pulse', width: 0.35 },
       envelope: { attack: 0.01, decay: 0.2, sustain: 0.55, release: 0.25 },
     }).connect(pianoFilter);
+    pianoMelodica.maxPolyphony = 6;
 
     // 7. Guitar & Bass (punchy plucked attack with warm acoustic body, 1 octave down)
     const bassTrim = new Tone.Volume(6).connect(this.channels.guitar_bass!);
@@ -398,6 +402,7 @@ export class BandAudioEngine {
         release: 0.12,
       },
     }).connect(bassFilter);
+    guitarBass.maxPolyphony = 4;
 
     // 8. Guzheng (crystalline plucked silk/nylon zither with long singing decay)
     const guzhengTrim = new Tone.Volume(-2).connect(this.channels.guzheng!);
@@ -406,7 +411,7 @@ export class BandAudioEngine {
       modulationIndex: 5.0,
       oscillator: { type: 'sine' },
       modulation: { type: 'triangle' },
-      envelope: { attack: 0.002, decay: 0.6, sustain: 0.08, release: 0.8 },
+      envelope: { attack: 0.002, decay: 0.45, sustain: 0.06, release: 0.35 },
       modulationEnvelope: {
         attack: 0.002,
         decay: 0.22,
@@ -414,6 +419,7 @@ export class BandAudioEngine {
         release: 0.24,
       },
     }).connect(guzhengTrim);
+    guzheng.maxPolyphony = 4;
 
     // 9. Erhu (expressive bowed two-string fiddle with resonant wooden soundbox)
     const erhuTrim = new Tone.Volume(0).connect(this.channels.erhu!);
@@ -424,6 +430,7 @@ export class BandAudioEngine {
       oscillator: { type: 'sawtooth' },
       envelope: { attack: 0.05, decay: 0.14, sustain: 0.72, release: 0.24 },
     }).connect(erhuFilter);
+    erhu.maxPolyphony = 4;
 
     // 10. Dizi (authentic "di mo" bamboo membrane buzz, 1 octave up)
     const diziTrim = new Tone.Volume(-3).connect(this.channels.dizi!);
@@ -440,6 +447,7 @@ export class BandAudioEngine {
         release: 0.18,
       },
     }).connect(diziTrim);
+    dizi.maxPolyphony = 4;
 
     this.melodicSynths = {
       xylophone,
@@ -529,7 +537,12 @@ export class BandAudioEngine {
               const NativeAudioCtx =
                 window.AudioContext || win.webkitAudioContext;
               if (NativeAudioCtx && typeof Tone.setContext === 'function') {
-                const nativeCtx = new NativeAudioCtx();
+                let nativeCtx: AudioContext;
+                try {
+                  nativeCtx = new NativeAudioCtx({ latencyHint: 'playback' });
+                } catch {
+                  nativeCtx = new NativeAudioCtx();
+                }
                 const bind = (disposeOld: boolean) => {
                   if (typeof Tone.Context === 'function') {
                     Tone.setContext(
