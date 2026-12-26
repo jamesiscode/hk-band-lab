@@ -92,10 +92,6 @@ export class BandAudioEngine {
 
   private masterVolume: Tone.Volume | null = null;
   private limiterNode: Tone.Limiter | null = null;
-  private erhuVibratoNode: Tone.Vibrato | null = null;
-  private diziVibratoNode: Tone.Vibrato | null = null;
-  private erhuTrimNode: Tone.Volume | null = null;
-  private diziTrimNode: Tone.Volume | null = null;
   private recorder: Tone.Recorder | null = null;
   private isRecording = false;
   private channels: Partial<Record<InstrumentId, Tone.Volume>> = {};
@@ -150,10 +146,6 @@ export class BandAudioEngine {
     this.uiChimeSynth = null;
     this.masterVolume = null;
     this.limiterNode = null;
-    this.erhuVibratoNode = null;
-    this.diziVibratoNode = null;
-    this.erhuTrimNode = null;
-    this.diziTrimNode = null;
     this.recorder = null;
     this.isRecording = false;
     this.lastVoiceTime = {};
@@ -422,10 +414,9 @@ export class BandAudioEngine {
 
     // 9. Erhu (expressive bowed two-string fiddle with resonant wooden soundbox)
     const erhuTrim = new Tone.Volume(0).connect(this.channels.erhu!);
-    const erhuVibrato = new Tone.Vibrato(5.8, 0.15).connect(erhuTrim);
     const erhuFilter = new Tone.Filter(1200, 'bandpass', -12);
     erhuFilter.Q.value = 2.2;
-    erhuFilter.connect(erhuVibrato);
+    erhuFilter.connect(erhuTrim);
     const erhu = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'sawtooth' },
       envelope: { attack: 0.05, decay: 0.14, sustain: 0.72, release: 0.24 },
@@ -433,11 +424,6 @@ export class BandAudioEngine {
 
     // 10. Dizi (authentic "di mo" bamboo membrane buzz, 1 octave up)
     const diziTrim = new Tone.Volume(-3).connect(this.channels.dizi!);
-    const diziVibrato = new Tone.Vibrato(5.5, 0.14).connect(diziTrim);
-    this.erhuVibratoNode = erhuVibrato;
-    this.diziVibratoNode = diziVibrato;
-    this.erhuTrimNode = erhuTrim;
-    this.diziTrimNode = diziTrim;
     const dizi = new Tone.PolySynth(Tone.FMSynth, {
       harmonicity: 2.0,
       modulationIndex: 1.4,
@@ -450,7 +436,7 @@ export class BandAudioEngine {
         sustain: 0.7,
         release: 0.18,
       },
-    }).connect(diziVibrato);
+    }).connect(diziTrim);
 
     this.melodicSynths = {
       xylophone,
@@ -477,11 +463,9 @@ export class BandAudioEngine {
       guzhengTrim,
       guzheng,
       erhuTrim,
-      erhuVibrato,
       erhuFilter,
       erhu,
       diziTrim,
-      diziVibrato,
       dizi
     );
 
@@ -868,28 +852,6 @@ export class BandAudioEngine {
       const msg = err instanceof Error ? err.message : String(err);
       return `ERR: ${msg}`;
     }
-  }
-
-  public async testRawWithoutVibrato(): Promise<string> {
-    return this.playRawBeepWithTempDisconnect(
-      'no-vibrato',
-      () => {
-        const ev = this.erhuVibratoNode, et = this.erhuTrimNode;
-        const dv = this.diziVibratoNode, dt = this.diziTrimNode;
-        if (!ev || !et || !dv || !dt) return false;
-        ev.disconnect(et);
-        dv.disconnect(dt);
-        return true;
-      },
-      () => {
-        if (this.erhuVibratoNode && this.erhuTrimNode) {
-          this.erhuVibratoNode.connect(this.erhuTrimNode);
-        }
-        if (this.diziVibratoNode && this.diziTrimNode) {
-          this.diziVibratoNode.connect(this.diziTrimNode);
-        }
-      }
-    );
   }
 
   public async testRawWithoutMaster(): Promise<string> {
