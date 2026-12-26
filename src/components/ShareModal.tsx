@@ -38,6 +38,18 @@ export function ShareModal({
     }
   }, [open, song]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
   const copy = I18N[locale];
 
@@ -52,7 +64,7 @@ export function ShareModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 sm:p-4" onClick={onClose}>
-      <div className="w-full max-w-sm rounded-3xl bg-white p-4 sm:p-5 shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={copy.shareTitle}>
+      <div className="w-full max-w-sm rounded-3xl bg-white p-4 sm:p-5 shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={copy.shareTitle}>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-base font-extrabold">🔗 {copy.shareTitle}</h2>
           <button type="button" onClick={onClose} aria-label={copy.close} className="rounded-full p-1.5 hover:bg-slate-100 cursor-pointer">

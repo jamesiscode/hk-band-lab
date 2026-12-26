@@ -315,7 +315,7 @@ export function SequencerGrid({
                                     ? drumLabel?.labelEn ?? ''
                                     : noteName
                                 }`}
-                                className="group flex h-full w-full items-center justify-center cursor-pointer focus:outline-none"
+                                className="group flex h-full w-full items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                               >
                                 <span
                                   className={`rounded-full transition-all duration-150 ${

@@ -1,4 +1,5 @@
 import type { BandSong, InstrumentId, ScaleId, StageThemeId } from '../types/band';
+import type { PresetCategory } from './demoSongs';
 import { getEffectiveTotalSteps } from '../utils/musicMath';
 import {
   getJourneyUnlockedStages,
@@ -46,6 +47,7 @@ export interface MissionEvalContext {
   presetId: string | null;
   presetType: 'classic' | 'creative_lab' | null;
   presetCategory: string | null;
+  presetCategories?: PresetCategory[];
   /** Instruments invited from the dock since the last Jukebox load. */
   extraInvites: number;
   /** Notes toggled on since the last Jukebox load. */
@@ -337,7 +339,7 @@ export const MISSIONS: readonly MissionDef[] = [
     playStep(),
   ], [7, 6, 5, 4, 3, 2, 1, 0].map((row, i) => n('xylophone', row, i * 300)), 'major'),
   H(3, 'h3_cantonese_remix', '🎤', 'Cantonese Remix', '粵語經典改編', [
-    step('s1', '📻 Load Cantonese classic', '📻 載入粵語經典', (c) => c.presetType === 'classic' && c.presetCategory === 'cantonese', 'jukebox'),
+    step('s1', '📻 Load Cantonese classic', '📻 載入粵語經典', (c) => c.presetType === 'classic' && (c.presetCategories?.includes('cantonese') ?? (c.presetCategory === 'cantonese')), 'jukebox'),
     step('s2', '✨ Invite 2+ extra friends', '✨ 再請 2+ 位上台', (c) => c.extraInvites >= 2, 'guitar_bass'),
     playStep(),
   ], melodyDemo('erhu')),

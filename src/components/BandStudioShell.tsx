@@ -88,6 +88,7 @@ import { playExampleNotes, stopExample } from '../utils/missionAudio';
 import {
   buildAllInstrumentPatterns,
   buildTrackPatterns,
+  getPresetCategories,
   MUSIC_PRESETS,
   type MusicPreset,
 } from '../data/demoSongs';
@@ -468,7 +469,7 @@ export function BandStudioShell() {
     );
     if (
       p.type === 'classic' &&
-      (p.category === 'cantonese' || p.category === 'chinese') &&
+      getPresetCategories(p).some((c) => c === 'cantonese' || c === 'chinese') &&
       !tourProgressRef.current.classicSongsPlayed.includes(p.id)
     ) {
       const nextTour: TourProgressState = {
@@ -551,6 +552,7 @@ export function BandStudioShell() {
       presetId: currentPresetId,
       presetType: currentPresetDef?.type ?? null,
       presetCategory: currentPresetDef?.category ?? null,
+      presetCategories: currentPresetDef ? getPresetCategories(currentPresetDef) : [],
       extraInvites,
       notesToggledSincePreset,
       playLatched,
@@ -870,27 +872,57 @@ export function BandStudioShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const buildWavFilename = useCallback(() => {
-    const clean = (t: string) =>
-      t
-        .normalize('NFKC')
-        .replace(/[^\p{L}\p{N}]+/gu, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 40);
-    const preset = currentPresetId ? song.titleEn : '';
-    const titleText = clean(preset || STAGE_LOCALE_BY_ID[stageTheme].nameEn) || 'Beat';
-    const nick = clean(bandNickname);
-    return `${nick || 'HK-Band-Lab'}-${titleText}.wav`;
-  }, [bandNickname, currentPresetId, song.titleEn, stageTheme]);
+  const recordingMaxTimerRef = useRef<number | null>(null);
+  const finishRecordingRef = useRef<() => Promise<void>>(async () => {});
+
+  const clearRecordingTimer = useCallback(() => {
+    if (recordingMaxTimerRef.current !== null) {
+      window.clearTimeout(recordingMaxTimerRef.current);
+      recordingMaxTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearRecordingTimer();
+    };
+  }, [clearRecordingTimer]);
+
+  const buildWavFilename = useCallback(
+    (mimeType = '') => {
+      const clean = (t: string) =>
+        t
+          .normalize('NFKC')
+          .replace(/[^\p{L}\p{N}]+/gu, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 40);
+      const preset = currentPresetId ? song.titleEn : '';
+      const titleText = clean(preset || STAGE_LOCALE_BY_ID[stageTheme].nameEn) || 'Beat';
+      const nick = clean(bandNickname);
+      const lowerMime = mimeType.toLowerCase();
+      const ext = lowerMime.includes('wav')
+        ? '.wav'
+        : lowerMime.includes('webm')
+          ? '.webm'
+          : lowerMime.includes('ogg')
+            ? '.ogg'
+            : lowerMime.includes('mp4') || lowerMime.includes('aac')
+              ? '.m4a'
+              : '.webm';
+      return `${nick || 'HK-Band-Lab'}-${titleText}${ext}`;
+    },
+    [bandNickname, currentPresetId, song.titleEn, stageTheme]
+  );
 
   const finishRecording = useCallback(async () => {
+    clearRecordingTimer();
     const blob = await bandAudio.stopRecording();
     setIsRecording(false);
     if (!blob || blob.size === 0) return;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = buildWavFilename();
+    a.download = buildWavFilename(blob.type);
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -902,7 +934,9 @@ export function BandStudioShell() {
     updateJourneyProgress((prev) =>
       prev.exportedWav ? null : { ...prev, exportedWav: true }
     );
-  }, [showToast, locale, buildWavFilename, markStudioProduced, bandNickname, updateJourneyProgress]);
+  }, [clearRecordingTimer, showToast, locale, buildWavFilename, markStudioProduced, bandNickname, updateJourneyProgress]);
+
+  finishRecordingRef.current = finishRecording;
 
   const handleToggleRecord = async () => {
     if (isRecording) {
@@ -916,6 +950,11 @@ export function BandStudioShell() {
       showToast(I18N[locale].recordingUnavailable);
       return;
     }
+    clearRecordingTimer();
+    recordingMaxTimerRef.current = window.setTimeout(() => {
+      recordingMaxTimerRef.current = null;
+      void finishRecordingRef.current();
+    }, 90_000);
     setIsRecording(true);
     if (!isPlaying) await startBandPlayback(countInEnabled);
   };
@@ -1356,9 +1395,6 @@ export function BandStudioShell() {
       triggerStageTapAnimation(selectedInstrument);
     }
 
-    if (selectedInstrument === 'guzheng' || selectedInstrument === 'dizi') {
-    }
-
     setSong((prev) => {
       const track = prev.tracks[selectedInstrument];
       const existingRows = track.pattern[stepIndex] ?? [];
@@ -1391,7 +1427,7 @@ export function BandStudioShell() {
 
   const hotkeyRef = useRef<() => (e: KeyboardEvent) => void>(() => () => {});
   hotkeyRef.current = () => (e: KeyboardEvent) => {
-    if (nicknameModalOpen) return;
+    if (nicknameModalOpen || settingsOpen || tourOpen || jukeboxOpen || shareOpen) return;
     const el = e.target as HTMLElement | null;
     if (
       el &&
@@ -2333,12 +2369,14 @@ export function BandStudioShell() {
                     onKeyDown={(e) => {
                       if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
                         e.preventDefault();
+                        e.stopPropagation();
                         startParentHold();
                       }
                     }}
                     onKeyUp={(e) => {
                       if (e.key === ' ' || e.key === 'Enter') {
                         e.preventDefault();
+                        e.stopPropagation();
                         cancelParentHold();
                       }
                     }}

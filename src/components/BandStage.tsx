@@ -243,7 +243,7 @@ function FullBandStage({
         onClick={() => onRemoveCharacter(inst.id)}
         aria-label={removeLabel}
         title={removeLabel}
-        className={`group relative flex flex-col items-center cursor-pointer transition-transform duration-150 hover:z-30 hover:-translate-y-1 active:scale-95 focus:outline-none ${
+        className={`group relative flex flex-col items-center cursor-pointer transition-transform duration-150 hover:z-30 hover:-translate-y-1 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
           isSelected ? 'z-30' : 'z-10'
         }`}
       >

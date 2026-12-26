@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Lock, X } from 'lucide-react';
 import {
   CLASSIC_PRESETS,
@@ -52,6 +52,19 @@ export function JukeboxDrawer({
 }: Props) {
   const [tab, setTab] = useState<'classic' | 'creative_lab'>('classic');
   const [cat, setCat] = useState<PresetCategory | 'all'>('all');
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
   const zh = locale === 'zh';
   const classics = CLASSIC_PRESETS.filter(
@@ -70,6 +83,7 @@ export function JukeboxDrawer({
         className="flex h-full w-full max-w-md flex-col bg-white shadow-xl"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
+        aria-modal="true"
         aria-label="Jukebox"
       >
         <div className="flex items-center justify-between border-b border-slate-100 px-3.5 py-2.5 sm:px-4 sm:py-3">
