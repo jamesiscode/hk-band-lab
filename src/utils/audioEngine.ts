@@ -343,22 +343,13 @@ export class BandAudioEngine {
       gongCymbal
     );
 
-    // 4. Xylophone (crisp wooden/metal mallet FM synth, 1 octave up: C5-E6)
+    // 4. Xylophone (crisp wooden/metal mallet synth, 1 octave up: C5-E6)
     const xylophoneTrim = new Tone.Volume(-1.5).connect(
       this.channels.xylophone!
     );
-    const xylophone = new Tone.PolySynth(Tone.FMSynth, {
-      harmonicity: 3.5,
-      modulationIndex: 2.8,
-      oscillator: { type: 'sine' },
-      modulation: { type: 'triangle' },
-      envelope: { attack: 0.001, decay: 0.28, sustain: 0.02, release: 0.22 },
-      modulationEnvelope: {
-        attack: 0.001,
-        decay: 0.08,
-        sustain: 0,
-        release: 0.08,
-      },
+    const xylophone = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'triangle' },
+      envelope: { attack: 0.001, decay: 0.24, sustain: 0.01, release: 0.18 },
     }).connect(xylophoneTrim);
     xylophone.maxPolyphony = 6;
 
@@ -389,36 +380,21 @@ export class BandAudioEngine {
     // 7. Guitar & Bass (punchy plucked attack with warm acoustic body, 1 octave down)
     const bassTrim = new Tone.Volume(6).connect(this.channels.guitar_bass!);
     const bassFilter = new Tone.Filter(2200, 'lowpass', -12).connect(bassTrim);
-    const guitarBass = new Tone.PolySynth(Tone.FMSynth, {
-      harmonicity: 2,
-      modulationIndex: 2.4,
+    const guitarBass = new Tone.PolySynth(Tone.Synth, {
       oscillator: { type: 'triangle' },
-      modulation: { type: 'sawtooth' },
       envelope: { attack: 0.004, decay: 0.45, sustain: 0.5, release: 0.3 },
-      modulationEnvelope: {
-        attack: 0.002,
-        decay: 0.14,
-        sustain: 0.06,
-        release: 0.12,
-      },
     }).connect(bassFilter);
     guitarBass.maxPolyphony = 4;
 
-    // 8. Guzheng (crystalline plucked silk/nylon zither with long singing decay)
+    // 8. Guzheng (crystalline plucked silk/nylon zither with crisp filter)
     const guzhengTrim = new Tone.Volume(-2).connect(this.channels.guzheng!);
-    const guzheng = new Tone.PolySynth(Tone.FMSynth, {
-      harmonicity: 2.98,
-      modulationIndex: 5.0,
-      oscillator: { type: 'sine' },
-      modulation: { type: 'triangle' },
+    const guzhengFilter = new Tone.Filter(3200, 'lowpass', -12).connect(
+      guzhengTrim
+    );
+    const guzheng = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'sawtooth' },
       envelope: { attack: 0.002, decay: 0.45, sustain: 0.06, release: 0.35 },
-      modulationEnvelope: {
-        attack: 0.002,
-        decay: 0.22,
-        sustain: 0.04,
-        release: 0.24,
-      },
-    }).connect(guzhengTrim);
+    }).connect(guzhengFilter);
     guzheng.maxPolyphony = 4;
 
     // 9. Erhu (expressive bowed two-string fiddle with resonant wooden soundbox)
@@ -432,21 +408,13 @@ export class BandAudioEngine {
     }).connect(erhuFilter);
     erhu.maxPolyphony = 4;
 
-    // 10. Dizi (authentic "di mo" bamboo membrane buzz, 1 octave up)
+    // 10. Dizi (airy bamboo woodwind with soft lowpass filter, 1 octave up)
     const diziTrim = new Tone.Volume(-3).connect(this.channels.dizi!);
-    const dizi = new Tone.PolySynth(Tone.FMSynth, {
-      harmonicity: 2.0,
-      modulationIndex: 1.4,
-      oscillator: { type: 'sine' },
-      modulation: { type: 'sawtooth' },
+    const diziFilter = new Tone.Filter(3600, 'lowpass', -12).connect(diziTrim);
+    const dizi = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'triangle' },
       envelope: { attack: 0.015, decay: 0.1, sustain: 0.65, release: 0.2 },
-      modulationEnvelope: {
-        attack: 0.015,
-        decay: 0.12,
-        sustain: 0.7,
-        release: 0.18,
-      },
-    }).connect(diziTrim);
+    }).connect(diziFilter);
     dizi.maxPolyphony = 4;
 
     this.melodicSynths = {
@@ -472,11 +440,13 @@ export class BandAudioEngine {
       bassFilter,
       guitarBass,
       guzhengTrim,
+      guzhengFilter,
       guzheng,
       erhuTrim,
       erhuFilter,
       erhu,
       diziTrim,
+      diziFilter,
       dizi
     );
 
@@ -1256,30 +1226,6 @@ export class BandAudioEngine {
 
   public isTransportPlaying(): boolean {
     return this.isPlaying;
-  }
-
-  public hotSwapSong(song: BandSong): void {
-    this.skipCountIn = true;
-    this.stepCounter = 0;
-    this.lastVoiceTime = {};
-    this.lastSong = song;
-
-    for (const synth of Object.values(this.melodicSynths)) {
-      try {
-        synth?.releaseAll();
-      } catch {
-        /* ignore release errors */
-      }
-    }
-
-    if (this.hasBoundContext) {
-      const transport = Tone.getTransport();
-      if (Math.abs(transport.bpm.value - song.bpm) > 0.01) {
-        transport.bpm.value = song.bpm;
-      }
-    }
-
-    this.applyMixer(song);
   }
 
   public async start(

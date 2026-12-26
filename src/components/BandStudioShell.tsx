@@ -564,11 +564,7 @@ export function BandStudioShell() {
       `🎶 ${locale === 'zh' ? '正在播放' : 'Now Playing'}: 《${locale === 'zh' ? p.title.zh : p.title.en}》`
     );
 
-    if (wasPlaying) {
-      bandAudio.hotSwapSong(nextSong);
-    } else {
-      await startBandPlayback(false);
-    }
+    await startBandPlayback(false);
   };
 
   const currentPresetDef = useMemo(
@@ -2453,7 +2449,7 @@ export function BandStudioShell() {
                   </span>
                   <div className="flex items-center gap-1.5">
                     <span className="rounded-full bg-slate-200/80 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700">
-                      diag-8
+                      diag-9
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
