@@ -78,6 +78,15 @@ function volumePercentToDb(percent: number): number {
   return 20 * Math.log10(Math.pow(normalized, 1.4));
 }
 
+// Pre-limiter headroom pad so 85%–100% Master never slams Tone.Limiter(-1).
+// Folding it into masterVolume avoids an extra Volume node that would trip
+// audit-audio.ts's per-instrument trim range checks.
+const MASTER_HEADROOM_DB = -7;
+
+function masterPercentToDb(percent: number): number {
+  return volumePercentToDb(percent) + MASTER_HEADROOM_DB;
+}
+
 export class BandAudioEngine {
   private initialized = false;
   private gestureContextBound = false;
@@ -171,7 +180,18 @@ export class BandAudioEngine {
 
     try {
     const limiter = new Tone.Limiter(-1).toDestination();
-    const master = new Tone.Volume(volumePercentToDb(85)).connect(limiter);
+    const limiterComp = (
+      limiter as unknown as {
+        _compressor?: { release?: { value: number }; knee?: { value: number } };
+      }
+    )._compressor;
+    if (typeof limiterComp?.release?.value === 'number') {
+      limiterComp.release.value = 0.12;
+    }
+    if (typeof limiterComp?.knee?.value === 'number') {
+      limiterComp.knee.value = 6;
+    }
+    const master = new Tone.Volume(masterPercentToDb(85)).connect(limiter);
     this.masterVolume = master;
     this.limiterNode = limiter;
     this.disposables.push(limiter, master);
@@ -1028,7 +1048,7 @@ export class BandAudioEngine {
     const masterMuted = song.masterVolume <= 0;
     this.masterVolume.mute = masterMuted;
     if (!masterMuted) {
-      this.masterVolume.volume.value = volumePercentToDb(song.masterVolume);
+      this.masterVolume.volume.value = masterPercentToDb(song.masterVolume);
     }
 
     const anySolo = ALL_INSTRUMENT_IDS.some(
@@ -1208,7 +1228,7 @@ export class BandAudioEngine {
       const masterMuted = this.lastSong.masterVolume <= 0;
       this.masterVolume.mute = masterMuted;
       if (!masterMuted) {
-        this.masterVolume.volume.value = volumePercentToDb(
+        this.masterVolume.volume.value = masterPercentToDb(
           this.lastSong.masterVolume
         );
       }
