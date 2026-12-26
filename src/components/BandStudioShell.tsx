@@ -423,12 +423,28 @@ export function BandStudioShell() {
     [dismissUnlockToast, dismissLockedClue]
   );
 
+  const playbackGenRef = useRef(0);
+  const playRequestedRef = useRef(false);
+
+  const stopBandPlayback = useCallback(() => {
+    playRequestedRef.current = false;
+    playbackGenRef.current += 1;
+    bandAudio.stop();
+    setIsPlaying(false);
+    setCountInBeat(null);
+    setCurrentStep(0);
+    setActiveInstruments([]);
+  }, []);
+
   const startBandPlayback = useCallback(async (withCountIn: boolean) => {
+    const gen = ++playbackGenRef.current;
+    playRequestedRef.current = true;
     setIsPlaying(true);
     setCountInBeat(null);
     await bandAudio.start(
       songRef,
       (step, firingIds) => {
+        if (playbackGenRef.current !== gen || !playRequestedRef.current) return;
         setCurrentStep(step);
         setActiveInstruments(firingIds);
         if (firingIds.length > 0) {
@@ -443,14 +459,26 @@ export function BandStudioShell() {
       },
       {
         countIn: withCountIn,
-        onCountIn: (beat) => setCountInBeat(beat),
+        onCountIn: (beat) => {
+          if (playbackGenRef.current !== gen || !playRequestedRef.current) return;
+          setCountInBeat(beat);
+        },
       }
     );
+    if (!playRequestedRef.current) {
+      if (bandAudio.isTransportPlaying()) {
+        bandAudio.stop();
+      }
+      setIsPlaying(false);
+      setCountInBeat(null);
+    }
   }, []);
 
   const handleSelectPreset = async (p: MusicPreset) => {
-    bandAudio.stop();
-    setIsPlaying(false);
+    const wasPlaying = bandAudio.isTransportPlaying() || isPlaying;
+    if (!wasPlaying) {
+      setIsPlaying(false);
+    }
     setCountInBeat(null);
     setCurrentStep(0);
     setActiveInstruments([]);
@@ -530,12 +558,17 @@ export function BandStudioShell() {
     };
     songRef.current = nextSong;
     setSong(nextSong);
+    setCurrentStep(0);
 
     showToast(
       `🎶 ${locale === 'zh' ? '正在播放' : 'Now Playing'}: 《${locale === 'zh' ? p.title.zh : p.title.en}》`
     );
 
-    await startBandPlayback(false);
+    if (wasPlaying) {
+      bandAudio.hotSwapSong(nextSong);
+    } else {
+      await startBandPlayback(false);
+    }
   };
 
   const currentPresetDef = useMemo(
@@ -656,6 +689,8 @@ export function BandStudioShell() {
       if (holdTimerRef.current !== null) {
         window.clearInterval(holdTimerRef.current);
       }
+      playRequestedRef.current = false;
+      playbackGenRef.current += 1;
       bandAudio.stop();
     };
   }, []);
@@ -962,11 +997,7 @@ export function BandStudioShell() {
   const handleTogglePlay = async () => {
     if (isPlaying) {
       if (isRecording) await finishRecording();
-      bandAudio.stop();
-      setIsPlaying(false);
-      setCountInBeat(null);
-      setCurrentStep(0);
-      setActiveInstruments([]);
+      stopBandPlayback();
       return;
     }
 
@@ -1000,11 +1031,7 @@ export function BandStudioShell() {
   const handleStartMission = (missionId: string) => {
     if (isPlaying) {
       if (isRecording) void finishRecording();
-      bandAudio.stop();
-      setIsPlaying(false);
-      setCountInBeat(null);
-      setCurrentStep(0);
-      setActiveInstruments([]);
+      stopBandPlayback();
     }
     dismissUnlockToast();
     setActiveMissionId(missionId);
@@ -1364,11 +1391,7 @@ export function BandStudioShell() {
   };
 
   const handleResetSong = () => {
-    bandAudio.stop();
-    setIsPlaying(false);
-    setCountInBeat(null);
-    setCurrentStep(0);
-    setActiveInstruments([]);
+    stopBandPlayback();
     setHitCounts(createInitialHitCounts());
     setCurrentPresetId(null);
     presetCompanionsRef.current = null;
@@ -2430,7 +2453,7 @@ export function BandStudioShell() {
                   </span>
                   <div className="flex items-center gap-1.5">
                     <span className="rounded-full bg-slate-200/80 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700">
-                      diag-6
+                      diag-7
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${

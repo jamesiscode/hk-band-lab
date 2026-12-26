@@ -88,6 +88,9 @@ export class BandAudioEngine {
   private isPlaying = false;
   private repeatEventId: number | null = null;
   private stepCounter = 0;
+  private lastTransportStopMs = 0;
+  private playbackSessionId = 0;
+  private skipCountIn = false;
   private lastError: string | null = null;
 
   private masterVolume: Tone.Volume | null = null;
@@ -1238,6 +1241,34 @@ export class BandAudioEngine {
     this.triggerInstrumentStep(instrumentId, [rowIndex], scale);
   }
 
+  public isTransportPlaying(): boolean {
+    return this.isPlaying;
+  }
+
+  public hotSwapSong(song: BandSong): void {
+    this.skipCountIn = true;
+    this.stepCounter = 0;
+    this.lastVoiceTime = {};
+    this.lastSong = song;
+
+    for (const synth of Object.values(this.melodicSynths)) {
+      try {
+        synth?.releaseAll();
+      } catch {
+        /* ignore release errors */
+      }
+    }
+
+    if (this.hasBoundContext) {
+      const transport = Tone.getTransport();
+      if (Math.abs(transport.bpm.value - song.bpm) > 0.01) {
+        transport.bpm.value = song.bpm;
+      }
+    }
+
+    this.applyMixer(song);
+  }
+
   public async start(
     songRef: SongRef,
     onStep: (stepIndex: number, activeInstruments: InstrumentId[]) => void,
@@ -1246,14 +1277,38 @@ export class BandAudioEngine {
       onCountIn?: (beat: number | null, totalBeats: number) => void;
     }
   ): Promise<void> {
+    const startSession = ++this.playbackSessionId;
     await this.unlockAudio();
-    this.stop();
+    if (startSession !== this.playbackSessionId) return;
 
     const transport = Tone.getTransport();
+    if (
+      this.isPlaying ||
+      this.repeatEventId !== null ||
+      (this.hasBoundContext && transport.state === 'started')
+    ) {
+      this.stop();
+    }
+
+    const activeSession = ++this.playbackSessionId;
+    this.stepCounter = 0;
+    this.lastVoiceTime = {};
+    this.skipCountIn = false;
+
+    const elapsedSinceStop = Date.now() - this.lastTransportStopMs;
+    if (this.lastTransportStopMs > 0 && elapsedSinceStop < 160) {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 160 - elapsedSinceStop);
+      });
+      if (activeSession !== this.playbackSessionId) return;
+    }
+
     const initialSong = songRef.current;
 
     this.isPlaying = true;
     this.stepCounter = 0;
+    this.lastVoiceTime = {};
+    transport.position = 0;
     transport.bpm.value = initialSong.bpm;
     this.applyMixer(initialSong);
 
@@ -1274,7 +1329,7 @@ export class BandAudioEngine {
         transport.bpm.value = song.bpm;
       }
 
-      if (countInCfg && countInTick < countInTotalTicks) {
+      if (countInCfg && !this.skipCountIn && countInTick < countInTotalTicks) {
         if (countInTick % countInCfg.stepsPerBeat === 0) {
           const beatNum = Math.floor(countInTick / countInCfg.stepsPerBeat) + 1;
           this.triggerCountInClick(time, beatNum === 1);
@@ -1326,20 +1381,28 @@ export class BandAudioEngine {
   }
 
   public stop(): void {
+    this.playbackSessionId += 1;
     this.isPlaying = false;
     this.stepCounter = 0;
     this.lastVoiceTime = {};
+    this.skipCountIn = false;
 
     if (!this.hasBoundContext && !this.initialized) return;
 
-    const transport = Tone.getTransport();
-    if (this.repeatEventId !== null) {
-      transport.clear(this.repeatEventId);
+    if (this.hasBoundContext) {
+      const transport = Tone.getTransport();
+      if (this.repeatEventId !== null) {
+        transport.clear(this.repeatEventId);
+        this.repeatEventId = null;
+      }
+      transport.cancel(0);
+      transport.stop();
+      this.lastTransportStopMs = Date.now();
+      transport.position = 0;
+      Tone.getDraw().cancel(0);
+    } else {
       this.repeatEventId = null;
     }
-    transport.stop();
-    transport.position = 0;
-    Tone.getDraw().cancel();
 
     for (const synth of Object.values(this.melodicSynths)) {
       synth?.releaseAll();
