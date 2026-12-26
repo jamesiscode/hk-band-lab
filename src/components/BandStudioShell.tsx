@@ -50,7 +50,7 @@ import type {
   StageThemeId,
   TimeSignatureId,
 } from '../types/band';
-import { bandAudio, type AudioDiagnostics } from '../utils/audioEngine';
+import { bandAudio } from '../utils/audioEngine';
 import {
   formatDurationForSteps,
   getDurationSecondsForSteps,
@@ -197,8 +197,6 @@ export function BandStudioShell() {
     createInitialHitCounts
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [audioDiag, setAudioDiag] = useState<AudioDiagnostics | null>(null);
-  const [audioTestResult, setAudioTestResult] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -692,9 +690,9 @@ export function BandStudioShell() {
   }, []);
 
   useEffect(() => {
-    const wakeAudio = (e: Event) => {
+    const wakeAudio = () => {
       if (!bandAudio.isAudioRunning()) {
-        void bandAudio.unlockAudio(e.type);
+        void bandAudio.unlockAudio();
       }
     };
     window.addEventListener('click', wakeAudio, { passive: true });
@@ -720,30 +718,6 @@ export function BandStudioShell() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [settingsOpen, cancelParentHold]);
-
-  useEffect(() => {
-    if (!settingsOpen) return;
-    const refresh = () => setAudioDiag(bandAudio.getDiagnostics());
-    refresh();
-    const id = window.setInterval(refresh, 500);
-    return () => window.clearInterval(id);
-  }, [settingsOpen]);
-
-  const handleClearCacheAndReload = useCallback(async () => {
-    try {
-      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((r) => r.unregister()));
-      }
-      if (typeof caches !== 'undefined') {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
-      }
-    } catch (err) {
-      console.warn('[Diagnostics] Cache clear failed:', err);
-    }
-    window.location.reload();
-  }, []);
 
   const copy = I18N[locale];
   const activeDef = INSTRUMENT_BY_ID[selectedInstrument];
@@ -2439,163 +2413,6 @@ export function BandStudioShell() {
                     </button>
                   </div>
                 )}
-              </div>
-
-              {/* Compact Audio Diagnostics Card (for mobile/tablet debugging) */}
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-extrabold text-slate-700">
-                    Audio Diagnostics
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="rounded-full bg-slate-200/80 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-700">
-                      diag-10
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
-                        isOnline
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {isOnline ? 'online' : 'offline'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-slate-200 bg-white p-2.5 font-mono text-[10px] leading-relaxed text-slate-700 break-all space-y-0.5">
-                  <div>
-                    state: <strong>{audioDiag?.rawState ?? '—'}</strong> · init:{' '}
-                    <strong>{audioDiag ? String(audioDiag.initialized) : '—'}</strong> · sr:{' '}
-                    <strong>{audioDiag?.sampleRate ?? '—'}</strong> · t:{' '}
-                    <strong>{audioDiag?.currentTime ?? '—'}</strong>
-                  </div>
-                  <div>
-                    bound: <strong>{audioDiag ? String(audioDiag.gestureBound) : '—'}</strong> · by:{' '}
-                    <strong>{audioDiag?.contextCreatedBy ?? '—'}</strong> · destMute:{' '}
-                    <strong>{audioDiag ? String(audioDiag.destMuted) : '—'}</strong> · destVol:{' '}
-                    <strong>{audioDiag?.destVolDb ?? '—'}</strong> · sameCtx:{' '}
-                    <strong>{audioDiag ? String(audioDiag.destMatchesCtx) : '—'}</strong>
-                  </div>
-                  <div>
-                    master: <strong>{song.masterVolume}%</strong> · muted:{' '}
-                    <strong>{audioDiag ? String(audioDiag.masterMuted) : '—'}</strong> · db:{' '}
-                    <strong>{audioDiag?.masterVolumeDb ?? '—'}</strong>
-                  </div>
-                  <div>
-                    synths: melodic=<strong>{audioDiag?.melodicSynthCount ?? 0}</strong> · perc=
-                    <strong>{audioDiag?.hasPercussion ? 'yes' : 'no'}</strong>
-                  </div>
-                  <div>
-                    selected: <strong>{selectedInstrument}</strong> · en=
-                    <strong>{String(song.tracks[selectedInstrument].enabled)}</strong> · mute=
-                    <strong>{String(song.tracks[selectedInstrument].muted)}</strong> · vol=
-                    <strong>{song.tracks[selectedInstrument].volume}</strong>
-                  </div>
-                  {audioDiag?.lastError && (
-                    <div className="text-red-600 font-bold">
-                      lastError: {audioDiag.lastError}
-                    </div>
-                  )}
-                  {audioTestResult && (
-                    <div className="text-sky-700 font-bold">
-                      lastTest: {audioTestResult}
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const res = await bandAudio.testRawWebAudioBeep();
-                      setAudioTestResult(`raw: ${res}`);
-                      setAudioDiag(bandAudio.getDiagnostics());
-                    }}
-                    className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
-                  >
-                    Raw Beep
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const res = await bandAudio.testToneRawContextBeep();
-                      setAudioTestResult(`toneRaw: ${res}`);
-                      setAudioDiag(bandAudio.getDiagnostics());
-                    }}
-                    className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
-                  >
-                    ToneRaw
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const res = await bandAudio.testIsolatedRawBeep();
-                      setAudioTestResult(`isoRaw: ${res}`);
-                      setAudioDiag(bandAudio.getDiagnostics());
-                    }}
-                    className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
-                  >
-                    Iso Raw
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const res = await bandAudio.testRawWithoutMaster();
-                      setAudioTestResult(`noMaster: ${res}`);
-                      setAudioDiag(bandAudio.getDiagnostics());
-                    }}
-                    className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
-                  >
-                    No Master
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const res = await bandAudio.testRawWithoutLimiter();
-                      setAudioTestResult(`noLim: ${res}`);
-                      setAudioDiag(bandAudio.getDiagnostics());
-                    }}
-                    className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
-                  >
-                    No Lim
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const res = await bandAudio.testToneDirectBeep();
-                      setAudioTestResult(`tone: ${res}`);
-                      setAudioDiag(bandAudio.getDiagnostics());
-                    }}
-                    className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
-                  >
-                    Tone Beep
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await bandAudio.previewNote('chinese_drum', 0, song.scale);
-                        setAudioTestResult('drum: OK');
-                      } catch (err) {
-                        const msg = err instanceof Error ? err.message : String(err);
-                        setAudioTestResult(`drum: ERR: ${msg}`);
-                      }
-                      setAudioDiag(bandAudio.getDiagnostics());
-                    }}
-                    className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-[10px] font-extrabold text-slate-800 hover:bg-slate-100 cursor-pointer"
-                  >
-                    Engine Drum
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => void handleClearCacheAndReload()}
-                  className="w-full rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] font-extrabold text-amber-900 hover:bg-amber-100 cursor-pointer"
-                >
-                  Clear Cache &amp; Reload
-                </button>
               </div>
             </div>
           </aside>

@@ -12,26 +12,6 @@ export interface SongRef {
   current: BandSong;
 }
 
-export interface AudioDiagnostics {
-  initialized: boolean;
-  isPlaying: boolean;
-  gestureBound: boolean;
-  contextCreatedBy: string;
-  rawState: string;
-  sampleRate: number | null;
-  currentTime: number | null;
-  toneNow: number | null;
-  destMuted: boolean | null;
-  destVolDb: number | null;
-  destMatchesCtx: boolean | null;
-  masterVolumeDb: number | null;
-  masterMuted: boolean | null;
-  melodicSynthCount: number;
-  hasPercussion: boolean;
-  lastError: string | null;
-  userAgent: string;
-}
-
 const ALL_INSTRUMENT_IDS: readonly InstrumentId[] = [
   'woodblock',
   'triangle_tambourine',
@@ -89,9 +69,7 @@ function masterPercentToDb(percent: number): number {
 
 export class BandAudioEngine {
   private initialized = false;
-  private gestureContextBound = false;
   private hasBoundContext = false;
-  private contextCreatedBy = 'none';
   private nativeContext: AudioContext | null = null;
   private unlockPromise: Promise<void> | null = null;
   private isPlaying = false;
@@ -100,10 +78,8 @@ export class BandAudioEngine {
   private lastTransportStopMs = 0;
   private playbackSessionId = 0;
   private skipCountIn = false;
-  private lastError: string | null = null;
 
   private masterVolume: Tone.Volume | null = null;
-  private limiterNode: Tone.Limiter | null = null;
   private recorder: Tone.Recorder | null = null;
   private isRecording = false;
   private channels: Partial<Record<InstrumentId, Tone.Volume>> = {};
@@ -117,8 +93,6 @@ export class BandAudioEngine {
   private lastSong: BandSong | null = null;
 
   private recordError(scope: string, err: unknown): void {
-    const msg = err instanceof Error ? err.message : String(err);
-    this.lastError = `[${scope}] ${msg}`;
     console.warn(`[BandAudioEngine] ${scope}:`, err);
   }
 
@@ -157,7 +131,6 @@ export class BandAudioEngine {
     this.countInWoodblock = null;
     this.uiChimeSynth = null;
     this.masterVolume = null;
-    this.limiterNode = null;
     this.recorder = null;
     this.isRecording = false;
     this.lastVoiceTime = {};
@@ -168,7 +141,6 @@ export class BandAudioEngine {
     this.dispose();
     this.nativeContext = null;
     this.hasBoundContext = false;
-    this.gestureContextBound = false;
   }
 
   private ensureInitialized(): void {
@@ -193,7 +165,6 @@ export class BandAudioEngine {
     }
     const master = new Tone.Volume(masterPercentToDb(85)).connect(limiter);
     this.masterVolume = master;
-    this.limiterNode = limiter;
     this.disposables.push(limiter, master);
 
     const countInFilter = new Tone.Filter(1850, 'bandpass', -12);
@@ -495,7 +466,7 @@ export class BandAudioEngine {
     return this.isAudioRunning();
   }
 
-  public async unlockAudio(source?: string): Promise<void> {
+  public async unlockAudio(): Promise<void> {
     if (this.unlockPromise) {
       return this.unlockPromise;
     }
@@ -549,7 +520,6 @@ export class BandAudioEngine {
                   bind(false);
                 }
                 this.nativeContext = nativeCtx;
-                this.contextCreatedBy = source ?? 'unknown';
                 this.hasBoundContext = true;
               }
             } catch (err) {
@@ -604,16 +574,6 @@ export class BandAudioEngine {
 
         await startPromise;
         if (resumePromise) await resumePromise;
-
-        try {
-          const raw = (this.nativeContext ??
-            (typeof Tone.getContext === 'function'
-              ? Tone.getContext()?.rawContext
-              : undefined)) as { state?: string } | undefined;
-          this.gestureContextBound = raw?.state === 'running';
-        } catch {
-          this.gestureContextBound = false;
-        }
       } catch (err) {
         this.recordError('Tone.start', err);
       }
@@ -631,404 +591,6 @@ export class BandAudioEngine {
       if (this.unlockPromise === run) {
         this.unlockPromise = null;
       }
-    }
-  }
-
-  public getDiagnostics(): AudioDiagnostics {
-    const ua =
-      typeof navigator !== 'undefined' && navigator.userAgent
-        ? navigator.userAgent.slice(0, 120)
-        : 'node';
-    if (!this.hasBoundContext && !this.initialized) {
-      return {
-        initialized: false,
-        isPlaying: this.isPlaying,
-        gestureBound: false,
-        contextCreatedBy: this.contextCreatedBy,
-        rawState: 'unbound',
-        sampleRate: null,
-        currentTime: null,
-        toneNow: null,
-        destMuted: null,
-        destVolDb: null,
-        destMatchesCtx: null,
-        masterVolumeDb: null,
-        masterMuted: null,
-        melodicSynthCount: 0,
-        hasPercussion: false,
-        lastError: this.lastError,
-        userAgent: ua,
-      };
-    }
-
-    let rawState = 'none';
-    let sampleRate: number | null = null;
-    let currentTime: number | null = null;
-    let toneNow: number | null = null;
-    let destMuted: boolean | null = null;
-    let destVolDb: number | null = null;
-    let destMatchesCtx: boolean | null = null;
-    let currentRaw: unknown = undefined;
-    try {
-      if (typeof Tone.getContext === 'function') {
-        const raw = Tone.getContext()?.rawContext as
-          | { state?: string; sampleRate?: number; currentTime?: number }
-          | undefined;
-        currentRaw = raw;
-        if (raw) {
-          rawState = raw.state ?? 'unknown';
-          sampleRate = typeof raw.sampleRate === 'number' ? raw.sampleRate : null;
-          currentTime =
-            typeof raw.currentTime === 'number'
-              ? Number(raw.currentTime.toFixed(2))
-              : null;
-        }
-      }
-    } catch {
-      rawState = 'error';
-    }
-    try {
-      if (typeof Tone.getDestination === 'function') {
-        const dest = Tone.getDestination();
-        destMuted = dest.mute;
-        destVolDb = Number.isFinite(dest.volume.value)
-          ? Number(dest.volume.value.toFixed(1))
-          : dest.volume.value;
-        destMatchesCtx =
-          currentRaw !== undefined && dest.context?.rawContext === currentRaw;
-      }
-    } catch {
-      destMuted = null;
-      destVolDb = null;
-      destMatchesCtx = null;
-    }
-    try {
-      if (typeof Tone.now === 'function') {
-        const n = Tone.now();
-        toneNow = Number.isFinite(n) ? Number(n.toFixed(2)) : null;
-      }
-    } catch {
-      toneNow = null;
-    }
-    return {
-      initialized: this.initialized,
-      isPlaying: this.isPlaying,
-      gestureBound: this.gestureContextBound,
-      contextCreatedBy: this.contextCreatedBy,
-      rawState,
-      sampleRate,
-      currentTime,
-      toneNow,
-      destMuted,
-      destVolDb,
-      destMatchesCtx,
-      masterVolumeDb: this.masterVolume
-        ? Number(this.masterVolume.volume.value.toFixed(1))
-        : null,
-      masterMuted: this.masterVolume ? this.masterVolume.mute : null,
-      melodicSynthCount: Object.keys(this.melodicSynths).length,
-      hasPercussion: this.percussion !== null,
-      lastError: this.lastError,
-      userAgent: ua,
-    };
-  }
-
-  public async testRawWebAudioBeep(): Promise<string> {
-    if (typeof window === 'undefined') return 'ERR: no window';
-    try {
-      const win = window as Window & {
-        webkitAudioContext?: typeof AudioContext;
-      };
-      const AudioCtx = window.AudioContext || win.webkitAudioContext;
-      if (!AudioCtx) return 'ERR: AudioContext unavailable';
-      const ctx = new AudioCtx();
-      if (ctx.state !== 'running') {
-        await ctx.resume();
-      }
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = 440;
-      gain.gain.value = 0.25;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      const t0 = ctx.currentTime;
-      osc.start(t0);
-      osc.stop(t0 + 0.3);
-      window.setTimeout(() => {
-        try {
-          osc.disconnect();
-          gain.disconnect();
-          void ctx.close();
-        } catch {
-          /* ignore cleanup errors */
-        }
-      }, 600);
-      return `OK (${ctx.state}, ${ctx.sampleRate}Hz)`;
-    } catch (err) {
-      this.recordError('testRawWebAudioBeep', err);
-      const msg = err instanceof Error ? err.message : String(err);
-      return `ERR: ${msg}`;
-    }
-  }
-
-  public async testToneRawContextBeep(): Promise<string> {
-    if (typeof window === 'undefined') return 'ERR: no window';
-    try {
-      await this.unlockAudio();
-      const raw = Tone.getContext().rawContext as AudioContext;
-      if (!raw || typeof raw.createOscillator !== 'function') {
-        return 'ERR: Tone rawContext unavailable';
-      }
-      if (raw.state !== 'running') {
-        await raw.resume();
-      }
-      const osc = raw.createOscillator();
-      const gain = raw.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = 440;
-      gain.gain.value = 0.25;
-      osc.connect(gain);
-      gain.connect(raw.destination);
-      const t0 = raw.currentTime;
-      osc.start(t0);
-      osc.stop(t0 + 0.3);
-      window.setTimeout(() => {
-        try {
-          osc.disconnect();
-          gain.disconnect();
-        } catch {
-          /* ignore cleanup errors */
-        }
-      }, 600);
-      return `OK (${raw.state}, ${raw.sampleRate}Hz)`;
-    } catch (err) {
-      this.recordError('testToneRawContextBeep', err);
-      const msg = err instanceof Error ? err.message : String(err);
-      return `ERR: ${msg}`;
-    }
-  }
-
-  private async playRawBeepWithTempDisconnect(
-    label: string,
-    disconnectFn: () => boolean,
-    reconnectFn: () => void
-  ): Promise<string> {
-    if (typeof window === 'undefined') return 'ERR: no window';
-    try {
-      await this.unlockAudio('diag-bisect');
-      const raw = Tone.getContext().rawContext as AudioContext;
-      if (!raw || typeof raw.createOscillator !== 'function') {
-        return 'ERR: Tone rawContext unavailable';
-      }
-      if (raw.state !== 'running') {
-        await raw.resume();
-      }
-      let dc = false;
-      try {
-        dc = disconnectFn();
-      } catch {
-        dc = false;
-      }
-      const osc = raw.createOscillator();
-      const gain = raw.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = 440;
-      gain.gain.value = 0.25;
-      osc.connect(gain);
-      gain.connect(raw.destination);
-      osc.start();
-      osc.stop(raw.currentTime + 0.3);
-      setTimeout(() => {
-        try {
-          osc.disconnect();
-          gain.disconnect();
-        } catch {
-          /* ignore */
-        }
-        try {
-          if (raw.state !== 'closed') reconnectFn();
-        } catch {
-          /* ignore */
-        }
-      }, 600);
-      return `OK (${label}, dc=${dc}, ${raw.state})`;
-    } catch (err) {
-      this.recordError('playRawBeepWithTempDisconnect', err);
-      const msg = err instanceof Error ? err.message : String(err);
-      return `ERR: ${msg}`;
-    }
-  }
-
-  public async testRawWithoutMaster(): Promise<string> {
-    return this.playRawBeepWithTempDisconnect(
-      'no-master',
-      () => {
-        if (!this.masterVolume || !this.limiterNode) return false;
-        this.masterVolume.disconnect(this.limiterNode);
-        return true;
-      },
-      () => {
-        if (this.masterVolume && this.limiterNode) {
-          this.masterVolume.connect(this.limiterNode);
-        }
-      }
-    );
-  }
-
-  public async testRawWithoutLimiter(): Promise<string> {
-    return this.playRawBeepWithTempDisconnect(
-      'no-limiter',
-      () => {
-        if (!this.limiterNode) return false;
-        this.limiterNode.disconnect(Tone.getDestination());
-        return true;
-      },
-      () => {
-        if (this.limiterNode) this.limiterNode.connect(Tone.getDestination());
-      }
-    );
-  }
-
-  public async testIsolatedRawBeep(): Promise<string> {
-    if (typeof window === 'undefined') return 'ERR: no window';
-    try {
-      await this.unlockAudio('diag-iso');
-      const raw = Tone.getContext().rawContext as AudioContext;
-      if (!raw || typeof raw.createOscillator !== 'function') {
-        return 'ERR: Tone rawContext unavailable';
-      }
-      if (raw.state !== 'running') {
-        await raw.resume();
-      }
-
-      const destOut =
-        typeof Tone.getDestination === 'function'
-          ? Tone.getDestination().output
-          : null;
-
-      let hasNaN = false;
-      let hasInf = false;
-      let maxAbs = 0;
-      let probeErr: string | null = null;
-      if (destOut && typeof raw.createAnalyser === 'function') {
-        let analyser: AnalyserNode | null = null;
-        try {
-          analyser = raw.createAnalyser();
-          analyser.fftSize = 2048;
-          destOut.connect(analyser);
-          await new Promise<void>((resolve) => {
-            window.setTimeout(resolve, 60);
-          });
-          const buf = new Float32Array(analyser.fftSize);
-          analyser.getFloatTimeDomainData(buf);
-          for (let i = 0; i < buf.length; i++) {
-            const v = buf[i];
-            if (Number.isNaN(v)) {
-              hasNaN = true;
-            } else if (!Number.isFinite(v)) {
-              hasInf = true;
-            } else {
-              const a = Math.abs(v);
-              if (a > maxAbs) maxAbs = a;
-            }
-          }
-        } catch (err) {
-          probeErr = err instanceof Error ? err.message : String(err);
-        } finally {
-          if (analyser) {
-            try {
-              destOut.disconnect(analyser);
-            } catch {
-              /* ignore disconnect errors */
-            }
-            try {
-              analyser.disconnect();
-            } catch {
-              /* ignore disconnect errors */
-            }
-          }
-        }
-      }
-
-      let disconnected = false;
-      if (destOut) {
-        try {
-          destOut.disconnect(raw.destination);
-          disconnected = true;
-        } catch {
-          disconnected = false;
-        }
-      }
-
-      const osc = raw.createOscillator();
-      const gain = raw.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = 440;
-      gain.gain.value = 0.25;
-      osc.connect(gain);
-      gain.connect(raw.destination);
-      const t0 = raw.currentTime;
-      osc.start(t0);
-      osc.stop(t0 + 0.3);
-      window.setTimeout(() => {
-        try {
-          osc.disconnect();
-          gain.disconnect();
-        } catch {
-          /* ignore cleanup errors */
-        }
-        if (disconnected && destOut && raw.state !== 'closed') {
-          try {
-            destOut.connect(raw.destination);
-          } catch {
-            /* ignore reconnect errors */
-          }
-        }
-      }, 600);
-
-      const errSuffix = probeErr ? `, probeErr=${probeErr}` : '';
-      return `OK (by=${this.contextCreatedBy}, nan=${hasNaN}, inf=${hasInf}, max=${maxAbs.toFixed(4)}, dc=${disconnected}${errSuffix})`;
-    } catch (err) {
-      this.recordError('testIsolatedRawBeep', err);
-      const msg = err instanceof Error ? err.message : String(err);
-      return `ERR: ${msg}`;
-    }
-  }
-
-  public async testToneDirectBeep(): Promise<string> {
-    try {
-      await this.unlockAudio();
-      if (typeof Tone.getDestination === 'function') {
-        const dest = Tone.getDestination();
-        dest.mute = false;
-        if (!Number.isFinite(dest.volume.value) || dest.volume.value < -30) {
-          dest.volume.value = 0;
-        }
-      }
-      const tempSynth = new Tone.Synth().toDestination();
-      tempSynth.triggerAttackRelease('C5', '4n');
-      if (typeof window !== 'undefined') {
-        window.setTimeout(() => {
-          try {
-            tempSynth.dispose();
-          } catch {
-            /* ignore cleanup errors */
-          }
-        }, 800);
-      } else {
-        tempSynth.dispose();
-      }
-      const state =
-        typeof Tone.getContext === 'function'
-          ? ((Tone.getContext()?.rawContext as { state?: string } | undefined)
-              ?.state ?? 'unknown')
-          : 'mock';
-      return `OK (state=${state})`;
-    } catch (err) {
-      this.recordError('testToneDirectBeep', err);
-      const msg = err instanceof Error ? err.message : String(err);
-      return `ERR: ${msg}`;
     }
   }
 
